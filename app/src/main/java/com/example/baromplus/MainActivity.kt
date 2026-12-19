@@ -109,6 +109,7 @@ private val ListBg = Color(0xFF0D0D0D)        // score list
 private val ChipBorder = Color(0xFF2A2A2A)    // outline of a score chip
 private val ButtonFill = Color(0xFF1A1A1A)    // every button
 private val AccentPink = Color(0xFFD946A0)    // outline of the main button
+private val AccentGreen = Color(0xFF34D399)   // outline of the "average" button
 private val AccentSoft = Color(0xFFF08CC8)    // accent text
 private val ClearText = Color(0xFFFF8A9B)     // "new sheet" text
 private val BarGray = Color(0xFF5A5A5A)       // chart bars
@@ -923,7 +924,7 @@ private fun GradeSumScreen(dark: Boolean) {
                     memMark = cur to emptyList()
                 }
             }
-            PillButton(text = "میانگین", modifier = Modifier.weight(1f)) {
+            PillButton(text = "میانگین", modifier = Modifier.weight(1f), outline = AccentGreen) {
                 memListOnly = false
                 showMemory = true
             }
