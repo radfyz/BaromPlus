@@ -661,6 +661,17 @@ private fun GradeSumScreen(dark: Boolean) {
         }
     }
 
+    // An exam whose papers were all deleted from the memory is gone completely:
+    // from the exam list, its date, and from the exam button if it is the selected one.
+    fun forgetExam(sc: String, c: String, e: String) {
+        exams.remove(Triple(sc, c, e))
+        examDates.remove(Triple(sc, c, e))
+        if (school == sc && cls == c && exam == e) {
+            exam = ""
+            memMark = null
+        }
+    }
+
     // Renaming a saved name also updates everything that uses it.
     fun renameSavedName(f: Int, old: String, new: String) {
         if (new.isBlank() || new == old) return
@@ -1055,8 +1066,20 @@ private fun GradeSumScreen(dark: Boolean) {
             listOnly = memListOnly,
             dateOf = { c, e -> examDates[Triple(school, c, e)].orEmpty() },
             onEdit = { idx, v -> if (idx in memory.indices) memory[idx] = memory[idx].copy(score = v) },
-            onDelete = { idx -> if (idx in memory.indices) memory.removeAt(idx) },
-            onDeleteGroup = { k -> memory.removeAll { it.school == school && it.cls == k.first && it.exam == k.second } },
+            onDelete = { idx ->
+                val m = memory.getOrNull(idx)
+                if (m != null) {
+                    memory.removeAt(idx)
+                    // the last paper of an exam was deleted: the exam is gone too
+                    if (memory.none { it.school == m.school && it.cls == m.cls && it.exam == m.exam }) {
+                        forgetExam(m.school, m.cls, m.exam)
+                    }
+                }
+            },
+            onDeleteGroup = { k ->
+                memory.removeAll { it.school == school && it.cls == k.first && it.exam == k.second }
+                forgetExam(school, k.first, k.second)
+            },
             onDismiss = { showMemory = false }
         )
     }
