@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.os.Build
 import android.os.Bundle
+import android.view.Gravity
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
@@ -45,6 +46,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
@@ -62,19 +64,24 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -644,6 +651,16 @@ private fun GradeSumScreen(dark: Boolean) {
         }
     }
 
+    // The X in the lists: the item is gone at once. If it is the one selected now, it is unselected too.
+    fun forgetName(f: Int, v: String) {
+        removeSaved(f, v)
+        when (f) {
+            0 -> if (school == v) { school = ""; cls = ""; exam = ""; memMark = null }
+            1 -> if (cls == v) { cls = ""; exam = ""; memMark = null }
+            else -> if (exam == v) { exam = ""; memMark = null }
+        }
+    }
+
     // Renaming a saved name also updates everything that uses it.
     fun renameSavedName(f: Int, old: String, new: String) {
         if (new.isBlank() || new == old) return
@@ -712,7 +729,7 @@ private fun GradeSumScreen(dark: Boolean) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            PillButton(text = cls.ifBlank { "نام کلاس؟" }, modifier = Modifier.weight(1f)) { editField = 1 }
+            PillButton(text = cls.ifBlank { "نام کلاس" }, modifier = Modifier.weight(1f)) { editField = 1 }
             PillButton(text = exam.ifBlank { "نام آزمون" }, modifier = Modifier.weight(1f)) { editField = 2 }
         }
 
@@ -966,7 +983,7 @@ private fun GradeSumScreen(dark: Boolean) {
             addLabel = when (f) { 0 -> "افزودن مدرسه"; 1 -> "افزودن کلاس"; else -> "افزودن آزمون" },
             saved = savedFor(f),
             onAdd = { v -> addSaved(f, v) },
-            onRemoveSaved = { v -> removeSaved(f, v) },
+            onRemoveSaved = { v -> forgetName(f, v) },
             onEditSaved = { v -> renamingSaved = f to v; editField = null },
             swapButtons = true,
             dateEnabled = f == 2,
@@ -990,6 +1007,13 @@ private fun GradeSumScreen(dark: Boolean) {
                 if (f == 1 && v != cls) {
                     memMark = null
                     exam = "" // the exam belongs to the old class
+                }
+                val oldName = when (f) { 0 -> school; 1 -> cls; else -> exam }
+                if (v != oldName) {
+                    // a different school / class / exam: the entered scores are cleared, the total is zero
+                    memMark = null
+                    cleared = null
+                    update { it.copy(entries = emptyList()) }
                 }
                 when (f) { 0 -> school = v; 1 -> cls = v; else -> exam = v }
                 editField = null
@@ -1363,7 +1387,11 @@ private fun NameDialog(
                                         text = "✕",
                                         style = body,
                                         modifier = Modifier
-                                            .clickableNoRipple { onRemoveSaved?.invoke(s) }
+                                            .clickableNoRipple {
+                                                onRemoveSaved?.invoke(s)
+                                                // the removed name must not stay in the box (confirm would add it back)
+                                                if (text.trim() == s) text = ""
+                                            }
                                             .padding(8.dp)
                                     )
                                 }
@@ -1399,6 +1427,18 @@ private fun NameDialog(
                 showPicker = false
             }
         )
+    }
+}
+
+// Puts the dialog window at the top of the screen, so it does not jump up and down
+// (as a centered dialog does) when its content gets shorter or longer.
+@Composable
+private fun DialogAtTop() {
+    val window = (LocalView.current.parent as? DialogWindowProvider)?.window
+    val topPx = with(LocalDensity.current) { 40.dp.roundToPx() }
+    SideEffect {
+        window?.setGravity(Gravity.TOP or Gravity.CENTER_HORIZONTAL)
+        window?.let { w -> w.attributes = w.attributes.also { it.y = topPx } }
     }
 }
 
@@ -1572,7 +1612,7 @@ private fun MemoryDialog(
     onDeleteGroup: (Pair<String, String>) -> Unit,
     onDismiss: () -> Unit
 ) {
-    val body = TextStyle(fontFamily = AppFont, fontSize = LocalTextSize.current.sp, fontWeight = FontWeight.Bold)
+    val baseSize = LocalTextSize.current
     val accent = MaterialTheme.colorScheme.error
     val avgColor = if (isSystemInDarkTheme()) AvgYellowDark else AvgYellow
     // only the papers of the school that is selected now
@@ -1587,110 +1627,130 @@ private fun MemoryDialog(
     val items = if (sel == null) emptyList<IndexedValue<Mem>>()
     else shown.filter { it.value.cls == sel.first && it.value.exam == sel.second }
     val scores = items.map { it.value.score }
+    val textMeasurer = rememberTextMeasurer()
 
-    // the title is just the school name (nothing at all when no school is set)
-    val schoolTitle: @Composable () -> Unit = { Text(school, style = body) }
-    // the close button: bottom right (the start side in RTL), outside the scrolling part
-    val closeRow: @Composable () -> Unit = {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-            horizontalArrangement = Arrangement.Start
-        ) {
-            TextButton(onClick = onDismiss) { Text("بستن", style = body) }
-        }
+    // every exam is one line: class – exam (count) (date)
+    fun groupLine(g: Pair<String, String>, mark: Boolean): String {
+        val n = shown.count { it.value.cls == g.first && it.value.exam == g.second }
+        val dt = dateOf(g.first, g.second)
+        return (if (mark) "✓ " else "") + groupLabel(g) + " (" + n.toString().toFa() + ")" +
+            (if (dt.isNotEmpty()) " (" + dt.toFa() + ")" else "")
     }
 
     AlertDialog(
+        modifier = Modifier.fillMaxWidth(0.94f),
+        properties = DialogProperties(usePlatformDefaultWidth = false),
         onDismissRequest = onDismiss,
-        title = if (school.isBlank()) null else schoolTitle,
+        title = null,
         text = {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                if (sel == null) {
-                    Text("حافظه خالیه. جمع هر برگه رو با «افزودن به حافظه» ذخیره کن.", style = body)
-                } else {
-                    // only this part scrolls: the exams (and, in the list page, the saved papers)
-                    Column(
-                        modifier = Modifier
-                            .weight(1f, fill = false)
-                            .verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        // pick the exam
-                        groups.forEach { g ->
-                            val n = shown.count { it.value.cls == g.first && it.value.exam == g.second }
-                            val dt = dateOf(g.first, g.second)
+            DialogAtTop()
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                val availPx = with(LocalDensity.current) { maxWidth.toPx() }
+                val probe = TextStyle(fontFamily = AppFont, fontSize = baseSize.sp, fontWeight = FontWeight.Normal)
+                val widest = groups.maxOfOrNull { g ->
+                    textMeasurer.measure(
+                        text = withBoldNumbers(groupLine(g, true)),
+                        style = probe,
+                        softWrap = false,
+                        maxLines = 1
+                    ).size.width
+                }?.toFloat() ?: 0f
+                // too wide: the font of the whole page gets smaller until every exam fits on one line
+                val scale = if (widest > availPx) (availPx / widest).coerceAtLeast(0.4f) else 1f
+
+                CompositionLocalProvider(LocalTextSize provides baseSize * scale) {
+                    val body = TextStyle(fontFamily = AppFont, fontSize = LocalTextSize.current.sp, fontWeight = FontWeight.Bold)
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        // the school name on top (nothing when no school is set)
+                        if (school.isNotBlank()) {
+                            Text(
+                                text = school,
+                                style = body,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
+                            )
+                        }
+                        if (sel == null) {
+                            Text("حافظه خالیه. جمع هر برگه رو با «افزودن به حافظه» ذخیره کن.", style = body)
+                        } else {
+                            // only this part scrolls: the exams (and, in the list page, the saved papers)
                             Column(
                                 modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickableNoRipple { picked = g; confirmDelete = false }
-                                    .padding(vertical = 6.dp)
+                                    .weight(1f, fill = false)
+                                    .verticalScroll(rememberScrollState()),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Text(
-                                    text = (if (g == sel) "✓ " else "") + groupLabel(g) + " (" + n.toString().toFa() + ")",
-                                    style = body,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                                if (dt.isNotEmpty()) {
+                                // pick the exam
+                                groups.forEach { g ->
                                     Text(
-                                        text = "(" + dt.toFa() + ")",
+                                        text = groupLine(g, g == sel),
                                         style = body,
                                         maxLines = 1,
+                                        softWrap = false,
                                         overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.fillMaxWidth()
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickableNoRipple { picked = g; confirmDelete = false }
+                                            .padding(vertical = 6.dp)
+                                    )
+                                }
+
+                                if (listOnly) items.forEachIndexed { k, iv ->
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            text = "${(k + 1).toString().toFa()}) ${fmtTotal(iv.value.score)}",
+                                            style = body,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        TextButton(onClick = { editIdx = iv.index }) { Text("ویرایش", style = body) }
+                                        TextButton(onClick = { onDelete(iv.index) }) { Text("حذف", style = body) }
+                                    }
+                                }
+                                if (listOnly) TextButton(onClick = {
+                                    if (confirmDelete) {
+                                        onDeleteGroup(sel)
+                                        confirmDelete = false
+                                    } else {
+                                        confirmDelete = true
+                                    }
+                                }) {
+                                    Text(
+                                        text = if (confirmDelete) "مطمئنی؟ دوباره بزن" else "حذف کل این آزمون",
+                                        color = accent,
+                                        style = body
+                                    )
+                                }
+                            }
+
+                            // fixed (does not scroll): the average and the bar chart
+                            if (!listOnly) {
+                                Column(
+                                    modifier = Modifier.padding(top = 8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Text(
+                                        text = "میانگین: ${fmtAvg(scores.sum(), scores.size)}",
+                                        color = avgColor,
+                                        style = body
+                                    )
+                                    BarChart(
+                                        scores = scores,
+                                        avg = scores.sum().toDouble() / scores.size,
+                                        lineColor = if (isSystemInDarkTheme()) OverRedDark else OverRed
                                     )
                                 }
                             }
                         }
-
-                        if (listOnly) items.forEachIndexed { k, iv ->
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    text = "${(k + 1).toString().toFa()}) ${fmtTotal(iv.value.score)}",
-                                    style = body,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                TextButton(onClick = { editIdx = iv.index }) { Text("ویرایش", style = body) }
-                                TextButton(onClick = { onDelete(iv.index) }) { Text("حذف", style = body) }
-                            }
-                        }
-                        if (listOnly) TextButton(onClick = {
-                            if (confirmDelete) {
-                                onDeleteGroup(sel)
-                                confirmDelete = false
-                            } else {
-                                confirmDelete = true
-                            }
-                        }) {
-                            Text(
-                                text = if (confirmDelete) "مطمئنی؟ دوباره بزن" else "حذف کل این آزمون",
-                                color = accent,
-                                style = body
-                            )
-                        }
-                    }
-
-                    // fixed (does not scroll): the average and the bar chart
-                    if (!listOnly) {
-                        Column(
-                            modifier = Modifier.padding(top = 8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        // the close button: bottom right (the start side in RTL), outside the scrolling part
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                            horizontalArrangement = Arrangement.Start
                         ) {
-                            Text(
-                                text = "میانگین: ${fmtAvg(scores.sum(), scores.size)}",
-                                color = avgColor,
-                                style = body
-                            )
-                            BarChart(
-                                scores = scores,
-                                avg = scores.sum().toDouble() / scores.size,
-                                lineColor = if (isSystemInDarkTheme()) OverRedDark else OverRed
-                            )
+                            TextButton(onClick = onDismiss) { Text("بستن", style = body) }
                         }
                     }
                 }
-                closeRow()
             }
         },
         confirmButton = {}
