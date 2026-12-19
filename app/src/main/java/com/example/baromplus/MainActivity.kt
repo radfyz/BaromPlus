@@ -102,29 +102,27 @@ import java.util.Locale
 import kotlin.math.abs
 
 // ---------- colors ----------
-private val PageBlack = Color(0xFF0F1226)     // behind everything
-private val HeaderBg = Color(0xFF4338CA)      // top bars (indigo)
-private val ListBg = Color(0xFFEEF0FB)        // score list (very light indigo)
-private val ChipBorder = Color(0xFFC7CBEF)    // outline of a score chip
-private val SumGray = Color(0xFFE0E0E0)
-private val SumDark = Color(0xFF2B2B2B)
-private val SumText = Color(0xFF222222)
-private val SumTextDark = Color(0xFFEEF0FF)
-private val KeyTone = Color(0xFFC7D2FE)       // normal keys + "average" (indigo)
-private val KeyAccent = Color(0xFF99F6E4)     // first column of keys (teal)
-private val AddTone = Color(0xFF5EEAD4)       // "add to memory" (teal)
-private val ClearTone = Color(0xFFFDA4AF)     // "new sheet" (rose)
-private val UndoTone = Color(0xFFFDE68A)      // "undo" (amber)
+// Dark minimal look: near-black surfaces, charcoal buttons, white text, one pink accent.
+private val PageBlack = Color(0xFF000000)     // behind everything
+private val HeaderBg = Color(0xFF000000)      // top bars
+private val ListBg = Color(0xFF0D0D0D)        // score list
+private val ChipBorder = Color(0xFF2A2A2A)    // outline of a score chip
+private val ButtonFill = Color(0xFF1A1A1A)    // every button
+private val AccentPink = Color(0xFFD946A0)    // outline of the main button
+private val AccentSoft = Color(0xFFF08CC8)    // accent text
+private val ClearText = Color(0xFFFF8A9B)     // "new sheet" text
+private val BarGray = Color(0xFF5A5A5A)       // chart bars
+private val SumTextDark = Color(0xFFF5F5F5)
 private val TrayBlack = Color(0xFF000000)
 private val OverRed = Color(0xFFE11D48)
 private val OverRedDark = Color(0xFFFB7185)
-private val OverBright = Color(0xFFFB7185)    // "over the cap" on the dark total box / deleted chip
-private val KeysBg = Color(0xFF181B36)        // dark navy: behind every button under the total box
-private val TotalBg = Color(0xFF0B0D1F)       // the total box
-private val Ink = Color(0xFF1E1B4B)           // text on light buttons
-private val AvgYellow = Color(0xFFB45309)
-private val AvgYellowDark = Color(0xFFFCD34D)
-private val ButtonRadius = 14.dp
+private val OverBright = Color(0xFFFB7185)    // "over the cap" / chip being deleted
+private val KeysBg = Color(0xFF000000)        // behind every button under the total box
+private val TotalBg = Color(0xFF141414)       // the total box
+private val Ink = Color(0xFFF5F5F5)           // text on buttons and lists
+private val AvgYellow = AccentSoft
+private val AvgYellowDark = AccentSoft
+private val ButtonRadius = 20.dp
 
 // Persian letters: the Regular file the user supplied (res/font/vazir_text.ttf).
 // To switch back to the older file, change R.font.vazir_text to R.font.vazir_regular.
@@ -528,17 +526,17 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            val dark = isSystemInDarkTheme()
+            val dark = true
             val textSize = ((LocalConfiguration.current.screenWidthDp - 16f) / 17.8f).coerceIn(12f, 30f)
             MaterialTheme(
                 colorScheme = if (dark) darkColorScheme(
-                    primary = Color(0xFFA5B4FC),
-                    onPrimary = Color(0xFF1E1B4B),
-                    surface = Color(0xFF1B1E3F),
-                    surfaceContainerHigh = Color(0xFF1B1E3F),
-                    onSurface = Color(0xFFE8EAFF),
-                    onSurfaceVariant = Color(0xFFB8BCE6),
-                    outline = Color(0xFF6B70A8)
+                    primary = AccentSoft,
+                    onPrimary = Color(0xFF1A1A1A),
+                    surface = Color(0xFF141414),
+                    surfaceContainerHigh = Color(0xFF1A1A1A),
+                    onSurface = Color(0xFFF5F5F5),
+                    onSurfaceVariant = Color(0xFFB0B0B0),
+                    outline = Color(0xFF555555)
                 ) else lightColorScheme(
                     primary = Color(0xFF4338CA),
                     onPrimary = Color.White,
@@ -829,7 +827,7 @@ private fun GradeSumScreen(dark: Boolean) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(Color(0xFF2A2D52))
+                    .background(Color(0xFF262626))
                     .padding(start = 14.dp, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
@@ -846,7 +844,7 @@ private fun GradeSumScreen(dark: Boolean) {
                 }) {
                     Text(
                         text = "بازگردانی",
-                        color = KeyTone,
+                        color = AccentSoft,
                         style = TextStyle(fontFamily = AppFont, fontSize = LocalTextSize.current.sp, fontWeight = FontWeight.Bold)
                     )
                 }
@@ -908,7 +906,8 @@ private fun GradeSumScreen(dark: Boolean) {
             PillButton(
                 text = if (added) "نمایش حافظه" else "افزودن به حافظه",
                 modifier = Modifier.weight(1.8f),
-                background = AddTone
+                background = ButtonFill,
+                outline = AccentPink
             ) {
                 if (added) {
                     memListOnly = true
@@ -924,7 +923,7 @@ private fun GradeSumScreen(dark: Boolean) {
                     memMark = cur to emptyList()
                 }
             }
-            PillButton(text = "میانگین", modifier = Modifier.weight(1f), background = KeyTone) {
+            PillButton(text = "میانگین", modifier = Modifier.weight(1f)) {
                 memListOnly = false
                 showMemory = true
             }
@@ -949,8 +948,7 @@ private fun GradeSumScreen(dark: Boolean) {
                                 .weight(1f)
                                 .aspectRatio(1f / 0.62f)
                                 .clip(shape)
-                                .background(if (c == 0) KeyAccent else KeyTone)
-                                .softBorder(shape)
+                                .background(ButtonFill)
                                 .tapOrLong(
                                     onClick = {
                                         buzzer.tap()
@@ -966,7 +964,7 @@ private fun GradeSumScreen(dark: Boolean) {
                         ) {
                             Text(
                                 text = fmtScore(v),
-                                color = Ink,
+                                color = if (c == 0) AccentSoft else Ink,
                                 style = TextStyle(fontFamily = AppFont, fontSize = LocalTextSize.current.sp, fontWeight = FontWeight.Bold)
                             )
                         }
@@ -988,15 +986,14 @@ private fun GradeSumScreen(dark: Boolean) {
                 modifier = Modifier
                     .weight(1f)
                     .clip(shape)
-                    .background(ClearTone)
-                    .softBorder(shape)
+                    .background(ButtonFill)
                     .clickableNoRipple { clearAll() }
                     .padding(vertical = 14.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = "برگه\u0654 جدید",
-                    color = Ink,
+                    color = ClearText,
                     style = TextStyle(fontFamily = AppFont, fontSize = LocalTextSize.current.sp, fontWeight = FontWeight.Bold)
                 )
             }
@@ -1004,8 +1001,7 @@ private fun GradeSumScreen(dark: Boolean) {
                 modifier = Modifier
                     .weight(1f)
                     .clip(shape)
-                    .background(UndoTone)
-                    .softBorder(shape)
+                    .background(ButtonFill)
                     .clickableNoRipple {
                         buzzer.tap()
                         update { it.copy(entries = it.entries.dropLast(1)) }
@@ -1267,8 +1263,7 @@ private fun AppMenuButton(onHelp: () -> Unit) {
             modifier = Modifier
                 .fillMaxHeight()
                 .clip(shape)
-                .background(Color.White)
-                .softBorder(shape)
+                .background(ButtonFill)
                 .clickableNoRipple { open = true }
                 .padding(horizontal = 10.dp, vertical = 8.dp),
             contentAlignment = Alignment.Center
@@ -1311,7 +1306,8 @@ private fun AppMenuButton(onHelp: () -> Unit) {
 private fun PillButton(
     text: String,
     modifier: Modifier = Modifier,
-    background: Color = Color.White,
+    background: Color = ButtonFill,
+    outline: Color? = null,
     onClick: () -> Unit
 ) {
     val shape = RoundedCornerShape(ButtonRadius)
@@ -1319,7 +1315,7 @@ private fun PillButton(
         modifier = modifier
             .clip(shape)
             .background(background)
-            .softBorder(shape)
+            .then(if (outline != null) Modifier.border(1.5.dp, outline, shape) else Modifier)
             .clickableNoRipple(onClick)
             .padding(horizontal = 12.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center
@@ -1353,7 +1349,7 @@ private fun ScoreChips(
                 Box(
                     modifier = Modifier
                         .clip(shape)
-                        .background(if (redIdx == i) OverBright else Color.White)
+                        .background(if (redIdx == i) OverBright else ButtonFill)
                         .border(1.dp, if (redIdx == i) OverBright else ChipBorder, shape)
                         .pointerInput(i) {
                             detectTapGestures(onLongPress = { onLongPressScore(i) })
@@ -1782,7 +1778,7 @@ private fun MemoryDialog(
 ) {
     val baseSize = LocalTextSize.current
     val accent = MaterialTheme.colorScheme.error
-    val avgColor = if (isSystemInDarkTheme()) AvgYellowDark else AvgYellow
+    val avgColor = AccentSoft
     // only the papers of the school that is selected now
     val shown = memory.withIndex().filter { it.value.school == school }
     val groups = shown.map { it.value.cls to it.value.exam }.distinct()
@@ -1926,7 +1922,7 @@ private fun MemoryDialog(
                                     BarChart(
                                         scores = scores,
                                         avg = scores.sum().toDouble() / scores.size,
-                                        lineColor = if (isSystemInDarkTheme()) OverRedDark else OverRed
+                                        lineColor = OverRedDark
                                     )
                                 }
                             }
@@ -2033,7 +2029,7 @@ private fun BarChart(scores: List<Int>, avg: Double, lineColor: Color) {
                             .width(barW - 16.dp)
                             .height(barMax * (c / maxV))
                             .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp))
-                            .background(KeyTone)
+                            .background(BarGray)
                     )
                     Text(
                         text = (i + 1).toString().toFa(),
