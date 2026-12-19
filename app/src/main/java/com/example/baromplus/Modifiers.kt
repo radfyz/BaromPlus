@@ -10,8 +10,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.dp
 
-fun Modifier.border2dp(shape: Shape): Modifier =
-    this.border(BorderStroke(2.dp, Color.Black), shape)
+// A thin, soft outline (a darker shade of whatever is behind it) instead of a heavy black frame.
+fun Modifier.softBorder(shape: Shape): Modifier =
+    this.border(BorderStroke(1.dp, Color(0x33000000)), shape)
 
 // Default ripple/indication from Material3 is used automatically by clickable.
 fun Modifier.clickableNoRipple(onClick: () -> Unit): Modifier =

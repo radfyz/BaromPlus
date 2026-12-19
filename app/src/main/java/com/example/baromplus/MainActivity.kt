@@ -12,6 +12,7 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -24,6 +25,15 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.Canvas
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.ui.geometry.Offset
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -92,25 +102,29 @@ import java.util.Locale
 import kotlin.math.abs
 
 // ---------- colors ----------
-private val PageBlack = Color(0xFF000000)
-private val BarPink = Color(0xFFF48FB1)
-private val ListPink = Color(0xFFF8BBD0)
+private val PageBlack = Color(0xFF0F1226)     // behind everything
+private val HeaderBg = Color(0xFF4338CA)      // top bars (indigo)
+private val ListBg = Color(0xFFEEF0FB)        // score list (very light indigo)
+private val ChipBorder = Color(0xFFC7CBEF)    // outline of a score chip
 private val SumGray = Color(0xFFE0E0E0)
 private val SumDark = Color(0xFF2B2B2B)
 private val SumText = Color(0xFF222222)
-private val SumTextDark = Color(0xFFF2F2F2)
-private val KeyBlue = Color(0xFF90CAF9)
-private val KeyPurple = Color(0xFFCE93D8)
-private val ClearSalmon = Color(0xFFFFAB91)
-private val UndoYellow = Color(0xFFFFF59D)
+private val SumTextDark = Color(0xFFEEF0FF)
+private val KeyTone = Color(0xFFC7D2FE)       // normal keys + "average" (indigo)
+private val KeyAccent = Color(0xFF99F6E4)     // first column of keys (teal)
+private val AddTone = Color(0xFF5EEAD4)       // "add to memory" (teal)
+private val ClearTone = Color(0xFFFDA4AF)     // "new sheet" (rose)
+private val UndoTone = Color(0xFFFDE68A)      // "undo" (amber)
 private val TrayBlack = Color(0xFF000000)
-private val OverRed = Color(0xFFC62828)
-private val OverRedDark = Color(0xFFEF5350)
-private val OverBright = Color(0xFFFF5252) // light red for "over the cap" on the black total box
-private val KeysBg = Color(0xFF424242)     // dark gray: behind every button under the total box
-private val Ink = Color.Black
-private val AvgYellow = Color(0xFFF9A825)
-private val AvgYellowDark = Color(0xFFFFD54F)
+private val OverRed = Color(0xFFE11D48)
+private val OverRedDark = Color(0xFFFB7185)
+private val OverBright = Color(0xFFFB7185)    // "over the cap" on the dark total box / deleted chip
+private val KeysBg = Color(0xFF181B36)        // dark navy: behind every button under the total box
+private val TotalBg = Color(0xFF0B0D1F)       // the total box
+private val Ink = Color(0xFF1E1B4B)           // text on light buttons
+private val AvgYellow = Color(0xFFB45309)
+private val AvgYellowDark = Color(0xFFFCD34D)
+private val ButtonRadius = 14.dp
 
 // Persian letters: the Regular file the user supplied (res/font/vazir_text.ttf).
 // To switch back to the older file, change R.font.vazir_text to R.font.vazir_regular.
@@ -517,7 +531,23 @@ class MainActivity : ComponentActivity() {
             val dark = isSystemInDarkTheme()
             val textSize = ((LocalConfiguration.current.screenWidthDp - 16f) / 17.8f).coerceIn(12f, 30f)
             MaterialTheme(
-                colorScheme = if (dark) darkColorScheme() else lightColorScheme(),
+                colorScheme = if (dark) darkColorScheme(
+                    primary = Color(0xFFA5B4FC),
+                    onPrimary = Color(0xFF1E1B4B),
+                    surface = Color(0xFF1B1E3F),
+                    surfaceContainerHigh = Color(0xFF1B1E3F),
+                    onSurface = Color(0xFFE8EAFF),
+                    onSurfaceVariant = Color(0xFFB8BCE6),
+                    outline = Color(0xFF6B70A8)
+                ) else lightColorScheme(
+                    primary = Color(0xFF4338CA),
+                    onPrimary = Color.White,
+                    surface = Color(0xFFFAFAFF),
+                    surfaceContainerHigh = Color(0xFFFAFAFF),
+                    onSurface = Color(0xFF1E1B4B),
+                    onSurfaceVariant = Color(0xFF50537F),
+                    outline = Color(0xFF8A8FC4)
+                ),
                 typography = appTypography()
             ) {
                 CompositionLocalProvider(
@@ -550,6 +580,7 @@ private fun GradeSumScreen(dark: Boolean) {
 
     var cleared by remember { mutableStateOf<Pair<Int, List<Int>>?>(null) }
     var showSheets by remember { mutableStateOf(false) }
+    var showHelp by remember { mutableStateOf(false) }
     var school by remember { mutableStateOf(prefs.getString("school", "").orEmpty()) }
     var cls by remember { mutableStateOf(prefs.getString("class", "").orEmpty()) }
     var exam by remember { mutableStateOf(prefs.getString("exam", "").orEmpty()) }
@@ -715,7 +746,7 @@ private fun GradeSumScreen(dark: Boolean) {
 
     // The total box is gray now (dark gray in dark mode), and the area behind the bottom buttons is black.
     val bottomBg = KeysBg // dark gray (only the total box itself is black)
-    val sumBg = Color.Black // the total box is black
+    val sumBg = TotalBg // the total box is the darkest navy
     val sumText = SumTextDark // light text on the black box
     val overColor = OverBright
 
@@ -724,18 +755,20 @@ private fun GradeSumScreen(dark: Boolean) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(BarPink)
+                .height(IntrinsicSize.Min)
+                .background(HeaderBg)
                 .padding(start = 8.dp, end = 8.dp, top = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             PillButton(text = school.ifBlank { "نام مدرسه" }, modifier = Modifier.weight(1f)) { editField = 0 }
+            AppMenuButton(onHelp = { showHelp = true })
         }
 
         // Class (right) + exam (left)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(BarPink)
+                .background(HeaderBg)
                 .padding(horizontal = 8.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -749,15 +782,16 @@ private fun GradeSumScreen(dark: Boolean) {
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(ListPink)
+                    .background(ListBg)
                     .verticalScroll(listScroll)
                     .padding(horizontal = 8.dp, vertical = 14.dp)
             ) {
                 if (sheet.entries.isEmpty()) {
-                    Text(
-                        text = "نمره‌ها رو از دکمه‌های پایین بزن\nنگه داشتن روی هر نمره، همون رو پاک می‌کنه",
+                    HelpTips(
                         color = Ink.copy(alpha = 0.7f),
-                        style = TextStyle(fontFamily = AppFont, fontSize = LocalTextSize.current.sp, lineHeight = (LocalTextSize.current * 1.7f).sp, fontWeight = FontWeight.Medium)
+                        sizeSp = LocalTextSize.current,
+                        tips = BASIC_TIPS,
+                        singleLine = true
                     )
                 } else {
                     // Every score sits in its own button-like box. Long-press: it turns red, then is deleted.
@@ -795,7 +829,7 @@ private fun GradeSumScreen(dark: Boolean) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(Color(0xFF323232))
+                    .background(Color(0xFF2A2D52))
                     .padding(start = 14.dp, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
@@ -812,7 +846,7 @@ private fun GradeSumScreen(dark: Boolean) {
                 }) {
                     Text(
                         text = "بازگردانی",
-                        color = KeyBlue,
+                        color = KeyTone,
                         style = TextStyle(fontFamily = AppFont, fontSize = LocalTextSize.current.sp, fontWeight = FontWeight.Bold)
                     )
                 }
@@ -826,7 +860,7 @@ private fun GradeSumScreen(dark: Boolean) {
                 .background(bottomBg)
                 .padding(horizontal = 5.dp, vertical = 8.dp)
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(8.dp))
+                .clip(RoundedCornerShape(ButtonRadius))
                 .background(sumBg)
                 .padding(horizontal = 12.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -874,7 +908,7 @@ private fun GradeSumScreen(dark: Boolean) {
             PillButton(
                 text = if (added) "نمایش حافظه" else "افزودن به حافظه",
                 modifier = Modifier.weight(1.8f),
-                background = Color(0xFFA5D6A7)
+                background = AddTone
             ) {
                 if (added) {
                     memListOnly = true
@@ -890,7 +924,7 @@ private fun GradeSumScreen(dark: Boolean) {
                     memMark = cur to emptyList()
                 }
             }
-            PillButton(text = "میانگین", modifier = Modifier.weight(1f), background = KeyBlue) {
+            PillButton(text = "میانگین", modifier = Modifier.weight(1f), background = KeyTone) {
                 memListOnly = false
                 showMemory = true
             }
@@ -909,14 +943,14 @@ private fun GradeSumScreen(dark: Boolean) {
                     for (c in 0 until 4) {
                         val n = r * 4 + (3 - c)
                         val v = keys[n]
-                        val shape = RoundedCornerShape(8.dp)
+                        val shape = RoundedCornerShape(ButtonRadius)
                         Box(
                             modifier = Modifier
                                 .weight(1f)
                                 .aspectRatio(1f / 0.62f)
                                 .clip(shape)
-                                .background(if (c == 0) KeyPurple else KeyBlue)
-                                .border2dp(shape)
+                                .background(if (c == 0) KeyAccent else KeyTone)
+                                .softBorder(shape)
                                 .tapOrLong(
                                     onClick = {
                                         buzzer.tap()
@@ -949,13 +983,13 @@ private fun GradeSumScreen(dark: Boolean) {
                 .padding(horizontal = 10.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            val shape = RoundedCornerShape(8.dp)
+            val shape = RoundedCornerShape(ButtonRadius)
             Box(
                 modifier = Modifier
                     .weight(1f)
                     .clip(shape)
-                    .background(ClearSalmon)
-                    .border2dp(shape)
+                    .background(ClearTone)
+                    .softBorder(shape)
                     .clickableNoRipple { clearAll() }
                     .padding(vertical = 14.dp),
                 contentAlignment = Alignment.Center
@@ -970,8 +1004,8 @@ private fun GradeSumScreen(dark: Boolean) {
                 modifier = Modifier
                     .weight(1f)
                     .clip(shape)
-                    .background(UndoYellow)
-                    .border2dp(shape)
+                    .background(UndoTone)
+                    .softBorder(shape)
                     .clickableNoRipple {
                         buzzer.tap()
                         update { it.copy(entries = it.entries.dropLast(1)) }
@@ -1118,6 +1152,26 @@ private fun GradeSumScreen(dark: Boolean) {
         }
     }
 
+    if (showHelp) {
+        AlertDialog(
+            onDismissRequest = { showHelp = false },
+            title = { Text("راهنمای کار با اپ", style = TextStyle(fontFamily = AppFont, fontSize = LocalTextSize.current.sp, fontWeight = FontWeight.Bold)) },
+            text = {
+                HelpTips(
+                    color = MaterialTheme.colorScheme.onSurface,
+                    sizeSp = LocalTextSize.current * 0.8f,
+                    tips = BASIC_TIPS + MORE_TIPS,
+                    singleLine = false
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { showHelp = false }) {
+                    Text("باشه", style = TextStyle(fontFamily = AppFont, fontSize = LocalTextSize.current.sp, fontWeight = FontWeight.Bold))
+                }
+            }
+        )
+    }
+
     deleteIdx?.let { i ->
         if (i in sheets.indices) {
             val body = TextStyle(fontFamily = AppFont, fontSize = LocalTextSize.current.sp, fontWeight = FontWeight.Bold)
@@ -1166,6 +1220,93 @@ private fun GradeSumScreen(dark: Boolean) {
     }
 }
 
+// ---------- help + menu ----------
+// Change this to your own address: it is used by the menu item "ارتباط با سازنده".
+private const val CONTACT_EMAIL = "radfyz@gmail.com"
+
+// Shown on the empty screen: one line each.
+private val BASIC_TIPS = listOf(
+    "نمره‌ها رو از دکمه‌های پایین بزن",
+    "برای حذف یک نمره، روش نگه دار"
+)
+
+// Shown only in the help dialog (menu).
+private val MORE_TIPS = listOf(
+    "برای ویرایش یک دکمه، روش نگه دار",
+    "برای کپی جمع، روی جمع نگه دار"
+)
+
+@Composable
+private fun HelpTips(color: Color, sizeSp: Float, tips: List<String>, singleLine: Boolean) {
+    val style = TextStyle(fontFamily = AppFont, fontSize = sizeSp.sp, lineHeight = (sizeSp * 1.7f).sp, fontWeight = FontWeight.Medium)
+    Column {
+        tips.forEach { tip ->
+            Row(verticalAlignment = Alignment.Top) {
+                Text("•", color = color, style = style, modifier = Modifier.padding(end = 8.dp))
+                Text(tip, color = color, style = style, softWrap = !singleLine, maxLines = if (singleLine) 1 else Int.MAX_VALUE)
+            }
+        }
+    }
+}
+
+@Composable
+private fun AppMenuButton(onHelp: () -> Unit) {
+    val context = LocalContext.current
+    var open by remember { mutableStateOf(false) }
+    val version = remember {
+        try {
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty()
+        } catch (e: Exception) {
+            ""
+        }
+    }
+    val shape = RoundedCornerShape(ButtonRadius)
+    val itemStyle = TextStyle(fontFamily = AppFont, fontSize = (LocalTextSize.current * 0.85f).sp, fontWeight = FontWeight.Medium)
+    Box(modifier = Modifier.fillMaxHeight()) {
+        Box(
+            modifier = Modifier
+                .fillMaxHeight()
+                .clip(shape)
+                .background(Color.White)
+                .softBorder(shape)
+                .clickableNoRipple { open = true }
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Canvas(modifier = Modifier.width(8.dp).height(24.dp)) {
+                val r = 2.2.dp.toPx()
+                for (k in 1..3) drawCircle(Ink, r, Offset(size.width / 2f, size.height * k / 4f))
+            }
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenuItem(
+                text = { Text("راهنمای کار با اپ", style = itemStyle) },
+                onClick = { open = false; onHelp() }
+            )
+            DropdownMenuItem(
+                text = { Text("ارتباط با سازنده (ایمیل)", style = itemStyle) },
+                onClick = {
+                    open = false
+                    val intent = Intent(Intent.ACTION_SENDTO).apply {
+                        data = Uri.parse("mailto:$CONTACT_EMAIL")
+                        putExtra(Intent.EXTRA_SUBJECT, "بارم پلاس")
+                    }
+                    try {
+                        context.startActivity(intent)
+                    } catch (e: ActivityNotFoundException) {
+                        Toast.makeText(context, CONTACT_EMAIL, Toast.LENGTH_LONG).show()
+                    }
+                }
+            )
+            DropdownMenuItem(
+                text = { Text("نسخه‌ی اپ: $version", style = itemStyle) },
+                enabled = false,
+                onClick = {}
+            )
+        }
+    }
+}
+
 @Composable
 private fun PillButton(
     text: String,
@@ -1173,12 +1314,12 @@ private fun PillButton(
     background: Color = Color.White,
     onClick: () -> Unit
 ) {
-    val shape = RoundedCornerShape(8.dp)
+    val shape = RoundedCornerShape(ButtonRadius)
     Box(
         modifier = modifier
             .clip(shape)
             .background(background)
-            .border2dp(shape)
+            .softBorder(shape)
             .clickableNoRipple(onClick)
             .padding(horizontal = 12.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center
@@ -1201,7 +1342,7 @@ private fun ScoreChips(
     onLongPressScore: (Int) -> Unit
 ) {
     val fontSize = LocalTextSize.current
-    val shape = RoundedCornerShape(8.dp)
+    val shape = RoundedCornerShape(ButtonRadius)
     FlowRow(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -1213,7 +1354,7 @@ private fun ScoreChips(
                     modifier = Modifier
                         .clip(shape)
                         .background(if (redIdx == i) OverBright else Color.White)
-                        .border2dp(shape)
+                        .border(1.dp, if (redIdx == i) OverBright else ChipBorder, shape)
                         .pointerInput(i) {
                             detectTapGestures(onLongPress = { onLongPressScore(i) })
                         }
@@ -1892,7 +2033,7 @@ private fun BarChart(scores: List<Int>, avg: Double, lineColor: Color) {
                             .width(barW - 16.dp)
                             .height(barMax * (c / maxV))
                             .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp))
-                            .background(KeyBlue)
+                            .background(KeyTone)
                     )
                     Text(
                         text = (i + 1).toString().toFa(),
