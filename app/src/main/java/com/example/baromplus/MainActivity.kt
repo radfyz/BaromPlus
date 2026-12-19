@@ -847,7 +847,7 @@ private fun GradeSumScreen(dark: Boolean) {
                     Text(
                         text = note,
                         color = if (over) overColor else sumText.copy(alpha = 0.75f),
-                        style = TextStyle(fontFamily = AppFont, fontSize = (LocalTextSize.current * 0.5f).sp, fontWeight = FontWeight.Bold)
+                        style = TextStyle(fontFamily = AppFont, fontSize = (LocalTextSize.current * 0.65f).sp, fontWeight = FontWeight.Bold)
                     )
                 }
             }
@@ -858,7 +858,8 @@ private fun GradeSumScreen(dark: Boolean) {
             modifier = Modifier.fillMaxWidth().background(bottomBg).padding(start = 5.dp, end = 5.dp, bottom = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            val added = sheet.entries.isNotEmpty() && memMark == (cur to sheet.entries)
+            // after adding, the sheet is empty and the same button shows the memory
+            val added = memMark != null && memMark == (cur to sheet.entries)
             PillButton(
                 text = if (added) "نمایش حافظه" else "افزودن به حافظه",
                 modifier = Modifier.weight(1.8f),
@@ -872,7 +873,10 @@ private fun GradeSumScreen(dark: Boolean) {
                 } else {
                     buzzer.tap()
                     memory.add(Mem(school, cls, exam, total))
-                    memMark = cur to sheet.entries
+                    // the total is zero again and all entered scores are cleared
+                    cleared = null
+                    update { it.copy(entries = emptyList()) }
+                    memMark = cur to emptyList()
                 }
             }
             PillButton(text = "میانگین", modifier = Modifier.weight(1f), background = KeyBlue) {
@@ -1629,12 +1633,15 @@ private fun MemoryDialog(
     val scores = items.map { it.value.score }
     val textMeasurer = rememberTextMeasurer()
 
-    // every exam is one line: class – exam (count) (date)
-    fun groupLine(g: Pair<String, String>, mark: Boolean): String {
+    // every exam: the name line "class – exam (count)" and, under it, the date line "(date)"
+    fun groupTitle(g: Pair<String, String>, mark: Boolean): String {
         val n = shown.count { it.value.cls == g.first && it.value.exam == g.second }
+        return (if (mark) "✓ " else "") + groupLabel(g) + " (" + n.toString().toFa() + ")"
+    }
+
+    fun groupDate(g: Pair<String, String>): String {
         val dt = dateOf(g.first, g.second)
-        return (if (mark) "✓ " else "") + groupLabel(g) + " (" + n.toString().toFa() + ")" +
-            (if (dt.isNotEmpty()) " (" + dt.toFa() + ")" else "")
+        return if (dt.isNotEmpty()) "(" + dt.toFa() + ")" else ""
     }
 
     AlertDialog(
@@ -1648,14 +1655,16 @@ private fun MemoryDialog(
                 val availPx = with(LocalDensity.current) { maxWidth.toPx() }
                 val probe = TextStyle(fontFamily = AppFont, fontSize = baseSize.sp, fontWeight = FontWeight.Normal)
                 val widest = groups.maxOfOrNull { g ->
-                    textMeasurer.measure(
-                        text = withBoldNumbers(groupLine(g, true)),
-                        style = probe,
-                        softWrap = false,
-                        maxLines = 1
-                    ).size.width
+                    listOf(groupTitle(g, true), groupDate(g)).filter { it.isNotEmpty() }.maxOf { line ->
+                        textMeasurer.measure(
+                            text = withBoldNumbers(line),
+                            style = probe,
+                            softWrap = false,
+                            maxLines = 1
+                        ).size.width
+                    }
                 }?.toFloat() ?: 0f
-                // too wide: the font of the whole page gets smaller until every exam fits on one line
+                // too wide: the font of the whole page gets smaller until every line fits
                 val scale = if (widest > availPx) (availPx / widest).coerceAtLeast(0.4f) else 1f
 
                 CompositionLocalProvider(LocalTextSize provides baseSize * scale) {
@@ -1683,17 +1692,33 @@ private fun MemoryDialog(
                             ) {
                                 // pick the exam
                                 groups.forEach { g ->
-                                    Text(
-                                        text = groupLine(g, g == sel),
-                                        style = body,
-                                        maxLines = 1,
-                                        softWrap = false,
-                                        overflow = TextOverflow.Ellipsis,
+                                    val dt = groupDate(g)
+                                    Column(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .clickableNoRipple { picked = g; confirmDelete = false }
                                             .padding(vertical = 6.dp)
-                                    )
+                                    ) {
+                                        Text(
+                                            text = groupTitle(g, g == sel),
+                                            style = body,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.fillMaxWidth()
+                                        )
+                                        // the date is always under the exam name, shown in full
+                                        if (dt.isNotEmpty()) {
+                                            Text(
+                                                text = dt,
+                                                style = body,
+                                                maxLines = 1,
+                                                softWrap = false,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.fillMaxWidth()
+                                            )
+                                        }
+                                    }
                                 }
 
                                 if (listOnly) items.forEachIndexed { k, iv ->
