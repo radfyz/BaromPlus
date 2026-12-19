@@ -98,7 +98,7 @@ private val TrayBlack = Color(0xFF000000)
 private val OverRed = Color(0xFFC62828)
 private val OverRedDark = Color(0xFFEF5350)
 private val OverBright = Color(0xFFFF5252) // light red for "over the cap" on the black total box
-private val KeysBg = Color(0xFF242424)     // a bit lighter than black: the area behind the score buttons
+private val KeysBg = Color(0xFF424242)     // dark gray: behind every button under the total box
 private val Ink = Color.Black
 private val AvgYellow = Color(0xFFF9A825)
 private val AvgYellowDark = Color(0xFFFFD54F)
@@ -658,7 +658,7 @@ private fun GradeSumScreen(dark: Boolean) {
     }
 
     // The total box is gray now (dark gray in dark mode), and the area behind the bottom buttons is black.
-    val bottomBg = PageBlack
+    val bottomBg = KeysBg // dark gray (only the total box itself is black)
     val sumBg = Color.Black // the total box is black
     val sumText = SumTextDark // light text on the black box
     val overColor = OverBright
@@ -1194,8 +1194,8 @@ private fun NameDialog(
         if (!focused && text.isEmpty() && addHint != null) {
             @Composable { Text(addHint, style = body, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         } else null
-    val dismissContent: (@Composable () -> Unit)? =
-        if (swapButtons) null else ({ TextButton(onClick = onDismiss) { Text("لغو", style = body) } })
+    val cancelButton: @Composable () -> Unit = { TextButton(onClick = onDismiss) { Text("لغو", style = body) } }
+    val dismissContent: (@Composable () -> Unit)? = if (swapButtons) null else cancelButton
     val confirm = {
         val name = text.trim()
         if (name.isNotEmpty() || allowBlank) {
@@ -1509,74 +1509,96 @@ private fun MemoryDialog(
     else shown.filter { it.value.cls == sel.first && it.value.exam == sel.second }
     val scores = items.map { it.value.score }
 
+    // the title is just the school name (nothing at all when no school is set)
+    val schoolTitle: @Composable () -> Unit = { Text(school, style = body) }
+    // the close button: bottom right (the start side in RTL), outside the scrolling part
+    val closeRow: @Composable () -> Unit = {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            horizontalArrangement = Arrangement.Start
+        ) {
+            TextButton(onClick = onDismiss) { Text("بستن", style = body) }
+        }
+    }
+
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (school.isBlank()) "حافظه" else "حافظه – $school", style = body) },
+        title = if (school.isBlank()) null else schoolTitle,
         text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
                 if (sel == null) {
                     Text("حافظه خالیه. جمع هر برگه رو با «افزودن به حافظه» ذخیره کن.", style = body)
                 } else {
-                    // pick the exam
-                    groups.forEach { g ->
-                        val n = shown.count { it.value.cls == g.first && it.value.exam == g.second }
-                        val dt = dateOf(g.first, g.second)
-                        Text(
-                            text = (if (g == sel) "✓ " else "") + groupLabel(g) +
-                                (if (dt.isNotEmpty()) " – " + dt.toFa() else "") + " (" + n.toString().toFa() + ")",
-                            style = body,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickableNoRipple { picked = g; confirmDelete = false }
-                                .padding(vertical = 6.dp)
-                        )
-                    }
-
-                    if (!listOnly) {
-                        Text(
-                            text = "میانگین: ${fmtAvg(scores.sum(), scores.size)}",
-                            color = avgColor,
-                            style = body
-                        )
-                        BarChart(scores = scores, avg = scores.sum().toDouble() / scores.size, lineColor = avgColor)
-                    }
-
-                    if (listOnly) items.forEachIndexed { k, iv ->
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                    // only this part scrolls: the exams (and, in the list page, the saved papers)
+                    Column(
+                        modifier = Modifier
+                            .weight(1f, fill = false)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        // pick the exam
+                        groups.forEach { g ->
+                            val n = shown.count { it.value.cls == g.first && it.value.exam == g.second }
+                            val dt = dateOf(g.first, g.second)
                             Text(
-                                text = "${(k + 1).toString().toFa()}) ${fmtTotal(iv.value.score)}",
+                                text = (if (g == sel) "✓ " else "") + groupLabel(g) +
+                                    (if (dt.isNotEmpty()) " – " + dt.toFa() else "") + " (" + n.toString().toFa() + ")",
                                 style = body,
-                                modifier = Modifier.weight(1f)
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickableNoRipple { picked = g; confirmDelete = false }
+                                    .padding(vertical = 6.dp)
                             )
-                            TextButton(onClick = { editIdx = iv.index }) { Text("ویرایش", style = body) }
-                            TextButton(onClick = { onDelete(iv.index) }) { Text("حذف", style = body) }
+                        }
+
+                        if (listOnly) items.forEachIndexed { k, iv ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = "${(k + 1).toString().toFa()}) ${fmtTotal(iv.value.score)}",
+                                    style = body,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                TextButton(onClick = { editIdx = iv.index }) { Text("ویرایش", style = body) }
+                                TextButton(onClick = { onDelete(iv.index) }) { Text("حذف", style = body) }
+                            }
+                        }
+                        if (listOnly) TextButton(onClick = {
+                            if (confirmDelete) {
+                                onDeleteGroup(sel)
+                                confirmDelete = false
+                            } else {
+                                confirmDelete = true
+                            }
+                        }) {
+                            Text(
+                                text = if (confirmDelete) "مطمئنی؟ دوباره بزن" else "حذف کل این آزمون",
+                                color = accent,
+                                style = body
+                            )
                         }
                     }
-                    if (listOnly) TextButton(onClick = {
-                        if (confirmDelete) {
-                            onDeleteGroup(sel)
-                            confirmDelete = false
-                        } else {
-                            confirmDelete = true
+
+                    // fixed (does not scroll): the average and the bar chart
+                    if (!listOnly) {
+                        Column(
+                            modifier = Modifier.padding(top = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = "میانگین: ${fmtAvg(scores.sum(), scores.size)}",
+                                color = avgColor,
+                                style = body
+                            )
+                            BarChart(scores = scores, avg = scores.sum().toDouble() / scores.size, lineColor = avgColor)
                         }
-                    }) {
-                        Text(
-                            text = if (confirmDelete) "مطمئنی؟ دوباره بزن" else "حذف کل این آزمون",
-                            color = accent,
-                            style = body
-                        )
                     }
                 }
+                closeRow()
             }
         },
-        confirmButton = {
-            TextButton(onClick = onDismiss) { Text("بستن", style = body) }
-        }
+        confirmButton = {}
     )
 
     editIdx?.let { idx ->

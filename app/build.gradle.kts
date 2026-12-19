@@ -3,6 +3,9 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+// The built APK is named BaromPlus-debug.apk (instead of app-debug.apk)
+base.archivesName.set("BaromPlus")
+
 android {
     namespace = "com.example.baromplus"
     compileSdk = 34
