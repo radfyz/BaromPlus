@@ -108,6 +108,19 @@ private val AppFont = FontFamily(
     Font(R.font.vazir_bold, FontWeight.Bold)
 )
 
+// Every Material text style (buttons, dialogs, text fields, placeholders) uses Vazir Regular.
+private fun appTypography(): androidx.compose.material3.Typography {
+    val d = androidx.compose.material3.Typography()
+    fun TextStyle.f() = copy(fontFamily = AppFont, fontWeight = FontWeight.Normal)
+    return androidx.compose.material3.Typography(
+        displayLarge = d.displayLarge.f(), displayMedium = d.displayMedium.f(), displaySmall = d.displaySmall.f(),
+        headlineLarge = d.headlineLarge.f(), headlineMedium = d.headlineMedium.f(), headlineSmall = d.headlineSmall.f(),
+        titleLarge = d.titleLarge.f(), titleMedium = d.titleMedium.f(), titleSmall = d.titleSmall.f(),
+        bodyLarge = d.bodyLarge.f(), bodyMedium = d.bodyMedium.f(), bodySmall = d.bodySmall.f(),
+        labelLarge = d.labelLarge.f(), labelMedium = d.labelMedium.f(), labelSmall = d.labelSmall.f()
+    )
+}
+
 // Letters use Vazir Regular, numbers (digits, decimal point, "+" and the thin space) use Vazir Bold.
 private fun isNumberChar(c: Char) =
     c in '0'..'9' || c in '۰'..'۹' || c in '٠'..'٩' || c == '٫' || c == '+' || c == '\u2009'
@@ -147,7 +160,10 @@ private fun Text(
         softWrap = softWrap,
         maxLines = maxLines,
         onTextLayout = onTextLayout,
-        style = style.copy(fontWeight = FontWeight.Normal)
+        style = style.copy(
+            fontFamily = if (style.fontFamily == null || style.fontFamily == FontFamily.Default) AppFont else style.fontFamily,
+            fontWeight = FontWeight.Normal
+        )
     )
 }
 
@@ -484,7 +500,10 @@ class MainActivity : ComponentActivity() {
         setContent {
             val dark = isSystemInDarkTheme()
             val textSize = ((LocalConfiguration.current.screenWidthDp - 16f) / 17.8f).coerceIn(12f, 30f)
-            MaterialTheme(colorScheme = if (dark) darkColorScheme() else lightColorScheme()) {
+            MaterialTheme(
+                colorScheme = if (dark) darkColorScheme() else lightColorScheme(),
+                typography = appTypography()
+            ) {
                 CompositionLocalProvider(
                     LocalLayoutDirection provides LayoutDirection.Rtl,
                     LocalTextSize provides textSize
@@ -1453,7 +1472,7 @@ private fun KeyDialog(
                     singleLine = true,
                     isError = error,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    textStyle = body
+                    textStyle = body.copy(fontWeight = FontWeight.Normal)
                 )
                 Text(
                     text = if (error) "عددی بین ۰٫۰۱ و ۹٫۹۹ وارد کن" else "فقط همین دکمه عوض می‌شه (تا ۹٫۹۹).",
@@ -1540,17 +1559,29 @@ private fun MemoryDialog(
                         groups.forEach { g ->
                             val n = shown.count { it.value.cls == g.first && it.value.exam == g.second }
                             val dt = dateOf(g.first, g.second)
-                            Text(
-                                text = (if (g == sel) "✓ " else "") + groupLabel(g) +
-                                    (if (dt.isNotEmpty()) " – " + dt.toFa() else "") + " (" + n.toString().toFa() + ")",
-                                style = body,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
+                            Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clickableNoRipple { picked = g; confirmDelete = false }
                                     .padding(vertical = 6.dp)
-                            )
+                            ) {
+                                Text(
+                                    text = (if (g == sel) "✓ " else "") + groupLabel(g) + " (" + n.toString().toFa() + ")",
+                                    style = body,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                if (dt.isNotEmpty()) {
+                                    Text(
+                                        text = "(" + dt.toFa() + ")",
+                                        style = body,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                }
+                            }
                         }
 
                         if (listOnly) items.forEachIndexed { k, iv ->
@@ -1591,7 +1622,11 @@ private fun MemoryDialog(
                                 color = avgColor,
                                 style = body
                             )
-                            BarChart(scores = scores, avg = scores.sum().toDouble() / scores.size, lineColor = avgColor)
+                            BarChart(
+                                scores = scores,
+                                avg = scores.sum().toDouble() / scores.size,
+                                lineColor = if (isSystemInDarkTheme()) OverRedDark else OverRed
+                            )
                         }
                     }
                 }
@@ -1633,7 +1668,7 @@ private fun ScoreDialog(initial: Int, onDismiss: () -> Unit, onConfirm: (Int) ->
                     singleLine = true,
                     isError = error,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    textStyle = body
+                    textStyle = body.copy(fontWeight = FontWeight.Normal)
                 )
                 if (error) {
                     Text("عددی بین ۰ و ۱۰۰۰ وارد کن", color = MaterialTheme.colorScheme.error, style = body)
