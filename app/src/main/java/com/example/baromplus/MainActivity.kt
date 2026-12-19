@@ -124,7 +124,6 @@ private val Ink = Color(0xFFF5F5F5)           // text on buttons and lists
 private val AvgYellow = AccentSoft
 private val AvgYellowDark = AccentSoft
 private val ButtonRadius = 20.dp
-private val SideBoxWidth = 84.dp         // menu button and the score counter share this width
 
 // Persian letters: the Regular file the user supplied (res/font/vazir_text.ttf).
 // To switch back to the older file, change R.font.vazir_text to R.font.vazir_regular.
@@ -757,48 +756,52 @@ private fun GradeSumScreen(dark: Boolean) {
     val overColor = OverBright
 
     Column(modifier = Modifier.fillMaxSize()) {
-        // School (tap to add or edit)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(IntrinsicSize.Min)
-                .background(HeaderBg)
-                .padding(start = 8.dp, end = 8.dp, top = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            PillButton(text = school.ifBlank { "نام مدرسه" }, modifier = Modifier.weight(1f)) { editField = 0 }
-            AppMenuButton(onHelp = { showHelp = true })
-        }
+        // Header columns line up with the 4 key columns below: school = 3 keys wide,
+        // menu button and score counter = 1 key wide (keys: 5dp margins, 5dp gaps).
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth().background(HeaderBg)) {
+            val keyW = (maxWidth - 25.dp) / 4
+            Column {
+                // School (tap to add or edit) + menu
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(IntrinsicSize.Min)
+                        .padding(start = 5.dp, end = 5.dp, top = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    PillButton(text = school.ifBlank { "نام مدرسه" }, modifier = Modifier.width(keyW * 3 + 10.dp)) { editField = 0 }
+                    AppMenuButton(width = keyW, onHelp = { showHelp = true })
+                }
 
-        // Class (right) + exam (left)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(IntrinsicSize.Min)
-                .background(HeaderBg)
-                .padding(horizontal = 8.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            PillButton(text = cls.ifBlank { "نام کلاس" }, modifier = Modifier.weight(1f)) { editField = 1 }
-            PillButton(text = exam.ifBlank { "نام آزمون" }, modifier = Modifier.weight(1f)) { editField = 2 }
-            // Number of entered scores: same width as the menu button above it.
-            Box(
-                modifier = Modifier
-                    .width(SideBoxWidth)
-                    .fillMaxHeight()
-                    .clip(RoundedCornerShape(ButtonRadius))
-                    .background(ButtonFill)
-                    .padding(horizontal = 4.dp, vertical = 8.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = "${count.toString().toFa()} مورد",
-                    color = Ink,
-                    maxLines = 1,
-                    softWrap = false,
-                    style = TextStyle(fontFamily = AppFont, fontSize = (LocalTextSize.current * 0.8f).sp, fontWeight = FontWeight.Bold)
-                )
+                // Class (right) + exam + number of entered scores (left, under the menu)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(IntrinsicSize.Min)
+                        .padding(horizontal = 5.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    PillButton(text = cls.ifBlank { "نام کلاس" }, modifier = Modifier.weight(1f)) { editField = 1 }
+                    PillButton(text = exam.ifBlank { "نام آزمون" }, modifier = Modifier.weight(1f)) { editField = 2 }
+                    Box(
+                        modifier = Modifier
+                            .width(keyW)
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(ButtonRadius))
+                            .background(ButtonFill)
+                            .padding(horizontal = 4.dp, vertical = 8.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "${count.toString().toFa()} مورد",
+                            color = Ink,
+                            maxLines = 1,
+                            softWrap = false,
+                            style = TextStyle(fontFamily = AppFont, fontSize = (LocalTextSize.current * 0.8f).sp, fontWeight = FontWeight.Bold)
+                        )
+                    }
+                }
             }
         }
 
@@ -1272,7 +1275,7 @@ private fun HelpTips(color: Color, sizeSp: Float, tips: List<String>, singleLine
 }
 
 @Composable
-private fun AppMenuButton(onHelp: () -> Unit) {
+private fun AppMenuButton(width: androidx.compose.ui.unit.Dp, onHelp: () -> Unit) {
     val context = LocalContext.current
     var open by remember { mutableStateOf(false) }
     val version = remember {
@@ -1284,7 +1287,7 @@ private fun AppMenuButton(onHelp: () -> Unit) {
     }
     val shape = RoundedCornerShape(ButtonRadius)
     val itemStyle = TextStyle(fontFamily = AppFont, fontSize = (LocalTextSize.current * 0.85f).sp, fontWeight = FontWeight.Medium)
-    Box(modifier = Modifier.fillMaxHeight().width(SideBoxWidth)) {
+    Box(modifier = Modifier.fillMaxHeight().width(width)) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -1294,9 +1297,13 @@ private fun AppMenuButton(onHelp: () -> Unit) {
                 .padding(horizontal = 10.dp, vertical = 8.dp),
             contentAlignment = Alignment.Center
         ) {
-            Canvas(modifier = Modifier.width(8.dp).height(24.dp)) {
-                val r = 2.2.dp.toPx()
-                for (k in 1..3) drawCircle(Ink, r, Offset(size.width / 2f, size.height * k / 4f))
+            // hamburger: three rounded lines
+            Canvas(modifier = Modifier.width(24.dp).height(18.dp)) {
+                val sw = 2.5.dp.toPx()
+                for (k in 0..2) {
+                    val y = sw / 2f + (size.height - sw) * k / 2f
+                    drawLine(Ink, Offset(sw / 2f, y), Offset(size.width - sw / 2f, y), strokeWidth = sw, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                }
             }
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
