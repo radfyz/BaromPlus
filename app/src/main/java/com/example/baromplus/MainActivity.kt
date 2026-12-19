@@ -1751,7 +1751,7 @@ private fun KeyDialog(
                     else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
                     style = body
                 )
-                Text("یا گام همه‌ی دکمه‌ها:", style = body)
+                Text("یا گام همه\u0654 دکمه‌ها:", style = body)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(25, 50, 10).forEach { step ->
                         PillButton(text = fmtTotal(step)) { onStep(step) }
