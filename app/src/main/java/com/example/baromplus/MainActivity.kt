@@ -124,6 +124,7 @@ private val Ink = Color(0xFFF5F5F5)           // text on buttons and lists
 private val AvgYellow = AccentSoft
 private val AvgYellowDark = AccentSoft
 private val ButtonRadius = 20.dp
+private val SideBoxWidth = 84.dp         // menu button and the score counter share this width
 
 // Persian letters: the Regular file the user supplied (res/font/vazir_text.ttf).
 // To switch back to the older file, change R.font.vazir_text to R.font.vazir_regular.
@@ -773,6 +774,7 @@ private fun GradeSumScreen(dark: Boolean) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .height(IntrinsicSize.Min)
                 .background(HeaderBg)
                 .padding(horizontal = 8.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -780,6 +782,24 @@ private fun GradeSumScreen(dark: Boolean) {
         ) {
             PillButton(text = cls.ifBlank { "نام کلاس" }, modifier = Modifier.weight(1f)) { editField = 1 }
             PillButton(text = exam.ifBlank { "نام آزمون" }, modifier = Modifier.weight(1f)) { editField = 2 }
+            // Number of entered scores: same width as the menu button above it.
+            Box(
+                modifier = Modifier
+                    .width(SideBoxWidth)
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(ButtonRadius))
+                    .background(ButtonFill)
+                    .padding(horizontal = 4.dp, vertical = 8.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "${count.toString().toFa()} مورد",
+                    color = Ink,
+                    maxLines = 1,
+                    softWrap = false,
+                    style = TextStyle(fontFamily = AppFont, fontSize = (LocalTextSize.current * 0.8f).sp, fontWeight = FontWeight.Bold)
+                )
+            }
         }
 
         // Score list (+ restore bar after "clear")
@@ -824,22 +844,6 @@ private fun GradeSumScreen(dark: Boolean) {
                         }
                     )
                 }
-            }
-
-            // Number of entered scores, bottom-left corner (the layout is RTL, so the physical left is "end").
-            if (count > 0) {
-                Text(
-                    text = "${count.toString().toFa()} مورد",
-                    color = Ink,
-                    maxLines = 1,
-                    style = TextStyle(fontFamily = AppFont, fontSize = (LocalTextSize.current * 0.75f).sp, fontWeight = FontWeight.Bold),
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(8.dp)
-                        .clip(RoundedCornerShape(ButtonRadius))
-                        .background(ButtonFill.copy(alpha = 0.92f))
-                        .padding(horizontal = 10.dp, vertical = 3.dp)
-                )
             }
         }
 
@@ -1280,10 +1284,10 @@ private fun AppMenuButton(onHelp: () -> Unit) {
     }
     val shape = RoundedCornerShape(ButtonRadius)
     val itemStyle = TextStyle(fontFamily = AppFont, fontSize = (LocalTextSize.current * 0.85f).sp, fontWeight = FontWeight.Medium)
-    Box(modifier = Modifier.fillMaxHeight()) {
+    Box(modifier = Modifier.fillMaxHeight().width(SideBoxWidth)) {
         Box(
             modifier = Modifier
-                .fillMaxHeight()
+                .fillMaxSize()
                 .clip(shape)
                 .background(ButtonFill)
                 .clickableNoRipple { open = true }
