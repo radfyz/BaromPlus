@@ -292,6 +292,12 @@ private fun todayJalali(): Triple<Int, Int, Int> {
     )
 }
 
+// "1405/09/28" -> "۲۸ آذر" (no year); empty if there is no valid date.
+private fun dayMonthFa(s: String): String {
+    val (_, m, d) = parseJalali(s) ?: return ""
+    return d.toString().toFa() + " " + JALALI_MONTHS[m - 1]
+}
+
 private fun parseJalali(s: String): Triple<Int, Int, Int>? {
     val p = s.split("/").mapNotNull { it.toIntOrNull() }
     if (p.size != 3 || p[1] !in 1..12 || p[2] < 1) return null
@@ -1035,7 +1041,7 @@ private fun GradeSumScreen(dark: Boolean) {
             dateEnabled = f == 2,
             initialDate = if (f == 2) examDateOf(cls, exam) else "",
             onDate = { n, d -> setExamDate(n, d) },
-            savedExtra = { n -> if (f == 2) examDateOf(cls, n).toFa() else "" },
+            savedExtra = { n -> if (f == 2) dayMonthFa(examDateOf(cls, n)) else "" },
             addHint = when (f) {
                 0 -> "نام مدرسه را وارد کنید..."
                 1 -> "نام کلاس را وارد کنید..."
