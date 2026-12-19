@@ -826,6 +826,21 @@ private fun GradeSumScreen(dark: Boolean) {
                 }
             }
 
+            // Number of entered scores, bottom-left corner (the layout is RTL, so the physical left is "end").
+            if (count > 0) {
+                Text(
+                    text = "${count.toString().toFa()} مورد",
+                    color = Ink,
+                    maxLines = 1,
+                    style = TextStyle(fontFamily = AppFont, fontSize = (LocalTextSize.current * 0.75f).sp, fontWeight = FontWeight.Bold),
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(8.dp)
+                        .clip(RoundedCornerShape(ButtonRadius))
+                        .background(ButtonFill.copy(alpha = 0.92f))
+                        .padding(horizontal = 10.dp, vertical = 3.dp)
+                )
+            }
         }
 
         // Restore bar: fades after a few seconds (or when you tap a new score)
