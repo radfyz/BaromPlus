@@ -15,6 +15,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -103,8 +105,13 @@ private val Ink = Color.Black
 private val AvgYellow = Color(0xFFF9A825)
 private val AvgYellowDark = Color(0xFFFFD54F)
 
+// Persian letters: the Regular file the user supplied (res/font/vazir_text.ttf).
+// To switch back to the older file, change R.font.vazir_text to R.font.vazir_regular.
+private val LetterFont = FontFamily(Font(R.font.vazir_text, FontWeight.Normal))
+private val NumberFont = FontFamily(Font(R.font.vazir_bold, FontWeight.Bold))
+
 private val AppFont = FontFamily(
-    Font(R.font.vazir_regular, FontWeight.Normal),
+    Font(R.font.vazir_text, FontWeight.Normal),
     Font(R.font.vazir_bold, FontWeight.Bold)
 )
 
@@ -127,12 +134,14 @@ private fun isNumberChar(c: Char) =
 
 private fun withBoldNumbers(s: String): AnnotatedString = buildAnnotatedString {
     append(s)
+    // everything that is not a number: explicitly the Regular font
+    addStyle(SpanStyle(fontFamily = LetterFont, fontWeight = FontWeight.Normal), 0, s.length)
     var i = 0
     while (i < s.length) {
         if (isNumberChar(s[i])) {
             var j = i
             while (j < s.length && isNumberChar(s[j])) j++
-            addStyle(SpanStyle(fontWeight = FontWeight.Bold), i, j)
+            addStyle(SpanStyle(fontFamily = NumberFont, fontWeight = FontWeight.Bold), i, j)
             i = j
         } else i++
     }
@@ -723,28 +732,30 @@ private fun GradeSumScreen(dark: Boolean) {
                         style = TextStyle(fontFamily = AppFont, fontSize = LocalTextSize.current.sp, lineHeight = (LocalTextSize.current * 1.7f).sp, fontWeight = FontWeight.Medium)
                     )
                 } else {
-                    // Worst-case row (5 scores) is about 17.8 em wide in Vazir Bold.
-                    // maxWidth already excludes the padding, so the row always fits.
-                    val fontSize = LocalTextSize.current
-                    val rows = sheet.entries.chunked(5)
-                    Column {
-                        rows.forEachIndexed { i, row ->
-                            ScoreRow(
-                                row = row,
-                                startIndex = i * 5,
-                                trailing = if (i < rows.lastIndex) "\u2009+" else "",
-                                fontSize = fontSize,
-                                onLongPressScore = { idx ->
-                                    buzzer.strong()
-                                    update { s ->
-                                        if (idx in s.entries.indices) {
-                                            s.copy(entries = s.entries.toMutableList().also { it.removeAt(idx) })
-                                        } else s
-                                    }
-                                }
-                            )
+                    // Every score sits in its own button-like box. Long-press: it turns red, then is deleted.
+                    var redIdx by remember { mutableStateOf<Int?>(null) }
+                    LaunchedEffect(redIdx) {
+                        val i = redIdx
+                        if (i != null) {
+                            delay(250)
+                            update { sh ->
+                                if (i in sh.entries.indices) {
+                                    sh.copy(entries = sh.entries.toMutableList().also { it.removeAt(i) })
+                                } else sh
+                            }
+                            redIdx = null
                         }
                     }
+                    ScoreChips(
+                        entries = sheet.entries,
+                        redIdx = redIdx,
+                        onLongPressScore = { idx ->
+                            if (redIdx == null) {
+                                buzzer.strong()
+                                redIdx = idx
+                            }
+                        }
+                    )
                 }
             }
 
@@ -787,6 +798,7 @@ private fun GradeSumScreen(dark: Boolean) {
                 .background(bottomBg)
                 .padding(horizontal = 5.dp, vertical = 8.dp)
                 .fillMaxWidth()
+                .clip(RoundedCornerShape(8.dp))
                 .background(sumBg)
                 .padding(horizontal = 12.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -1127,6 +1139,54 @@ private fun PillButton(
             overflow = TextOverflow.Ellipsis,
             style = TextStyle(fontFamily = AppFont, fontSize = LocalTextSize.current.sp, fontWeight = FontWeight.Bold)
         )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ScoreChips(
+    entries: List<Int>,
+    redIdx: Int?,
+    onLongPressScore: (Int) -> Unit
+) {
+    val fontSize = LocalTextSize.current
+    val shape = RoundedCornerShape(8.dp)
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        entries.forEachIndexed { i, c ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .clip(shape)
+                        .background(if (redIdx == i) OverBright else Color.White)
+                        .border2dp(shape)
+                        .pointerInput(i) {
+                            detectTapGestures(onLongPress = { onLongPressScore(i) })
+                        }
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = fmtScore(c),
+                        color = Ink,
+                        softWrap = false,
+                        maxLines = 1,
+                        style = TextStyle(fontFamily = AppFont, fontSize = fontSize.sp, fontWeight = FontWeight.Bold)
+                    )
+                }
+                if (i < entries.lastIndex) {
+                    Text(
+                        text = "+",
+                        color = Ink,
+                        modifier = Modifier.padding(start = 4.dp),
+                        style = TextStyle(fontFamily = AppFont, fontSize = fontSize.sp, fontWeight = FontWeight.Bold)
+                    )
+                }
+            }
+        }
     }
 }
 
