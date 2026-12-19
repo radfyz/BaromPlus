@@ -1294,7 +1294,7 @@ private fun AppMenuButton(onHelp: () -> Unit) {
                 }
             )
             DropdownMenuItem(
-                text = { Text("نسخه‌ی اپ: $version", style = itemStyle) },
+                text = { Text("نسخه\u0654 اپ: $version", style = itemStyle) },
                 enabled = false,
                 onClick = {}
             )
