@@ -31,6 +31,9 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathFillType
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
@@ -99,7 +102,10 @@ import kotlinx.coroutines.delay
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Locale
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.sin
 
 // ---------- colors ----------
 // Dark minimal look: near-black surfaces, charcoal buttons, white text, one pink accent.
@@ -508,6 +514,9 @@ private fun loadMemory(prefs: SharedPreferences): List<Mem> {
 // (the built-in "text handle" haptic is silent on many phones).
 @Suppress("DEPRECATION")
 private class Buzzer(context: Context) {
+    // 0 = low (کم), 1 = medium (متوسط, the original strength), 2 = high (زیاد)
+    var level: Int = 1
+
     private val vibrator: Vibrator? =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             (context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)?.defaultVibrator
@@ -525,8 +534,8 @@ private class Buzzer(context: Context) {
         }
     }
 
-    fun tap() = buzz(25)
-    fun strong() = buzz(50)
+    fun tap() = buzz(when (level) { 0 -> 12L; 2 -> 50L; else -> 25L })
+    fun strong() = buzz(when (level) { 0 -> 25L; 2 -> 100L; else -> 50L })
 }
 
 class MainActivity : ComponentActivity() {
@@ -586,6 +595,9 @@ private fun GradeSumScreen(dark: Boolean) {
     var cleared by remember { mutableStateOf<Pair<Int, List<Int>>?>(null) }
     var showSheets by remember { mutableStateOf(false) }
     var showHelp by remember { mutableStateOf(false) }
+    var showSettings by remember { mutableStateOf(false) }
+    var vibLevel by remember { mutableIntStateOf(prefs.getInt("vib_level", 1).coerceIn(0, 2)) }
+    buzzer.level = vibLevel
     var school by remember { mutableStateOf(prefs.getString("school", "").orEmpty()) }
     var cls by remember { mutableStateOf(prefs.getString("class", "").orEmpty()) }
     var exam by remember { mutableStateOf(prefs.getString("exam", "").orEmpty()) }
@@ -770,7 +782,7 @@ private fun GradeSumScreen(dark: Boolean) {
                     horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     PillButton(text = school.ifBlank { "نام مدرسه" }, modifier = Modifier.width(keyW * 3 + 10.dp)) { editField = 0 }
-                    AppMenuButton(width = keyW, onHelp = { showHelp = true })
+                    AppMenuButton(width = keyW, onHelp = { showHelp = true }, onSettings = { showSettings = true })
                 }
 
                 // Class (right) + exam + number of entered scores (left, under the menu)
@@ -1177,6 +1189,41 @@ private fun GradeSumScreen(dark: Boolean) {
         }
     }
 
+    if (showSettings) {
+        val body = TextStyle(fontFamily = AppFont, fontSize = LocalTextSize.current.sp, fontWeight = FontWeight.Bold)
+        AlertDialog(
+            onDismissRequest = { showSettings = false },
+            title = { Text("تنظیمات", style = body) },
+            text = {
+                Column {
+                    Text("درجه\u0654 لرزش", style = body)
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        listOf("کم", "متوسط", "زیاد").forEachIndexed { i, label ->
+                            PillButton(
+                                text = label,
+                                modifier = Modifier.weight(1f),
+                                outline = if (vibLevel == i) AccentPink else null
+                            ) {
+                                vibLevel = i
+                                prefs.edit().putInt("vib_level", i).apply()
+                                buzzer.level = i
+                                buzzer.tap() // a sample of the chosen strength
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showSettings = false }) {
+                    Text("باشه", style = body)
+                }
+            }
+        )
+    }
+
     if (showHelp) {
         AlertDialog(
             onDismissRequest = { showHelp = false },
@@ -1275,7 +1322,7 @@ private fun HelpTips(color: Color, sizeSp: Float, tips: List<String>, singleLine
 }
 
 @Composable
-private fun AppMenuButton(width: androidx.compose.ui.unit.Dp, onHelp: () -> Unit) {
+private fun AppMenuButton(width: androidx.compose.ui.unit.Dp, onHelp: () -> Unit, onSettings: () -> Unit) {
     val context = LocalContext.current
     var open by remember { mutableStateOf(false) }
     val version = remember {
@@ -1331,16 +1378,60 @@ private fun AppMenuButton(width: androidx.compose.ui.unit.Dp, onHelp: () -> Unit
                     }
                 }
             )
-            // author credit, faint, under the contact item
-            Text(
-                text = "M. Farzadnia",
-                color = Ink.copy(alpha = 0.4f),
-                textAlign = TextAlign.Left, // physical left, even though the layout is RTL
-                maxLines = 1,
-                style = TextStyle(fontFamily = AppFont, fontSize = (LocalTextSize.current * 0.65f).sp, fontWeight = FontWeight.Medium),
-                modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 8.dp)
-            )
+            // bottom row: gear (physical right) opposite the faint author credit (physical left)
+            Box(modifier = Modifier.fillMaxWidth().padding(start = 8.dp, end = 16.dp, bottom = 4.dp)) {
+                Text(
+                    text = "M. Farzadnia",
+                    color = Ink.copy(alpha = 0.4f),
+                    textAlign = TextAlign.Left,
+                    maxLines = 1,
+                    style = TextStyle(fontFamily = AppFont, fontSize = (LocalTextSize.current * 0.65f).sp, fontWeight = FontWeight.Medium),
+                    modifier = Modifier.align(Alignment.CenterEnd)
+                )
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.CenterStart)
+                        .width(40.dp)
+                        .height(40.dp)
+                        .clickableNoRipple { open = false; onSettings() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    GearIcon(color = Ink.copy(alpha = 0.8f), modifier = Modifier.width(22.dp).height(22.dp))
+                }
+            }
         }
+    }
+}
+
+// A gear drawn by hand (8 teeth and a hole), so no icon library is needed.
+@Composable
+private fun GearIcon(color: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val c = Offset(size.width / 2f, size.height / 2f)
+        val outer = size.minDimension / 2f
+        val inner = outer * 0.78f
+        val n = 8
+        val step = (2.0 * PI / n).toFloat()
+        val path = Path().apply {
+            fillType = PathFillType.EvenOdd
+            for (k in 0 until n) {
+                val a = k * step
+                val pts = listOf(
+                    inner to a - step * 0.30f,
+                    outer to a - step * 0.17f,
+                    outer to a + step * 0.17f,
+                    inner to a + step * 0.30f
+                )
+                pts.forEachIndexed { j, p ->
+                    val x = c.x + p.first * cos(p.second)
+                    val y = c.y + p.first * sin(p.second)
+                    if (k == 0 && j == 0) moveTo(x, y) else lineTo(x, y)
+                }
+            }
+            close()
+            addOval(Rect(center = c, radius = outer * 0.38f)) // the hole
+        }
+        drawPath(path, color)
     }
 }
 
