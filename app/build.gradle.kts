@@ -14,8 +14,13 @@ android {
         applicationId = "com.example.baromplus"
         minSdk = 24
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0"
+        // Semantic Versioning: MAJOR.MINOR.PATCH
+        //   MAJOR: changes that break compatibility (e.g. saved data can no longer be read)
+        //   MINOR: new features that keep everything working as before
+        //   PATCH: bug fixes only
+        // versionCode must always go up; it is MAJOR*10000 + MINOR*100 + PATCH (1.1.0 -> 10100).
+        versionCode = 10100
+        versionName = "1.1.0"
     }
 
     buildTypes {
