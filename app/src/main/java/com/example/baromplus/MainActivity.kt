@@ -657,7 +657,12 @@ private fun GradeSumScreen(
     var exam by remember { mutableStateOf(prefs.getString("exam", "").orEmpty()) }
     val memory = remember { mutableStateListOf<Mem>().also { it.addAll(loadMemory(prefs)) } }
     // which paper was last added to memory (so the button can say "show memory")
-    var memMark by remember { mutableStateOf<Pair<Int, List<Int>>?>(null) }
+    // at startup: if the memory already holds papers and the current sheet is empty, the button shows "show memory"
+    var memMark by remember {
+        mutableStateOf<Pair<Int, List<Int>>?>(
+            if (memory.isNotEmpty() && sheets[cur].entries.isEmpty()) cur to emptyList() else null
+        )
+    }
     var editField by remember { mutableStateOf<Int?>(null) } // 0 school, 1 class, 2 exam
     var showMemory by remember { mutableStateOf(false) }
     // true when opened from "show memory": only the score list, no average and no chart
@@ -998,7 +1003,7 @@ private fun GradeSumScreen(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             // after adding, the sheet is empty and the same button shows the memory
-            val added = memMark != null && memMark == (cur to sheet.entries)
+            val added = memory.isNotEmpty() && memMark != null && memMark == (cur to sheet.entries)
             PillButton(
                 text = if (added) "نمایش حافظه" else "افزودن به حافظه",
                 modifier = Modifier.weight(1.8f),
