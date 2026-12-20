@@ -1335,9 +1335,10 @@ private fun AppMenuButton(width: androidx.compose.ui.unit.Dp, onHelp: () -> Unit
             Text(
                 text = "M. Farzadnia",
                 color = Ink.copy(alpha = 0.4f),
+                textAlign = TextAlign.Left, // physical left, even though the layout is RTL
                 maxLines = 1,
                 style = TextStyle(fontFamily = AppFont, fontSize = (LocalTextSize.current * 0.65f).sp, fontWeight = FontWeight.Medium),
-                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp)
+                modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 8.dp)
             )
         }
     }
