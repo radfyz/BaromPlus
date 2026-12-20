@@ -1347,7 +1347,11 @@ private fun NameDialog(
             @Composable { Text(addHint, style = body, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         } else null
     val dismissContent: (@Composable () -> Unit)? =
-        if (swapButtons) null else @Composable { TextButton(onClick = onDismiss) { Text("لغو", style = body) } }
+        if (swapButtons) {
+            null
+        } else {
+            @Composable { TextButton(onClick = onDismiss) { Text("لغو", style = body) } }
+        }
     val confirm = {
         val name = text.trim()
         if (name.isNotEmpty() || allowBlank) {
