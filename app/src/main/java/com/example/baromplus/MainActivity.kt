@@ -1312,6 +1312,11 @@ private fun AppMenuButton(width: androidx.compose.ui.unit.Dp, onHelp: () -> Unit
                 onClick = { open = false; onHelp() }
             )
             DropdownMenuItem(
+                text = { Text("نسخه\u0654 اپ: $version", style = itemStyle) },
+                enabled = false,
+                onClick = {}
+            )
+            DropdownMenuItem(
                 text = { Text("ارتباط با سازنده (ایمیل)", style = itemStyle) },
                 onClick = {
                     open = false
@@ -1326,10 +1331,13 @@ private fun AppMenuButton(width: androidx.compose.ui.unit.Dp, onHelp: () -> Unit
                     }
                 }
             )
-            DropdownMenuItem(
-                text = { Text("نسخه\u0654 اپ: $version", style = itemStyle) },
-                enabled = false,
-                onClick = {}
+            // author credit, faint, under the contact item
+            Text(
+                text = "M. Farzadnia",
+                color = Ink.copy(alpha = 0.4f),
+                maxLines = 1,
+                style = TextStyle(fontFamily = AppFont, fontSize = (LocalTextSize.current * 0.65f).sp, fontWeight = FontWeight.Medium),
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp)
             )
         }
     }
