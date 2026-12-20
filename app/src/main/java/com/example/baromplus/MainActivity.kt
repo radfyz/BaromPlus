@@ -113,7 +113,8 @@ private val PageBlack = Color(0xFF000000)     // behind everything
 private val HeaderBg = Color(0xFF000000)      // top bars
 private val ListBg = Color(0xFF0D0D0D)        // score list
 private val ChipBorder = Color(0xFF2A2A2A)    // outline of a score chip
-private val ButtonFill = Color(0xFF1A1A1A)    // every button
+private val ButtonFill = Color(0xFF1E1E20)    // every button: soft, a little lighter than the page
+private val ButtonBorder = Color(0xFF3A3A3D)  // thin outline of every button
 private val AccentPink = Color(0xFFD946A0)    // outline of the main button
 private val AccentGreen = Color(0xFF34D399)   // outline of the "average" button
 private val AccentSoft = Color(0xFFF08CC8)    // accent text
@@ -130,6 +131,8 @@ private val Ink = Color(0xFFF5F5F5)           // text on buttons and lists
 private val AvgYellow = AccentSoft
 private val AvgYellowDark = AccentSoft
 private val ButtonRadius = 20.dp
+// Buttons are fully rounded (a pill), like the message box of the Claude chat.
+private val ButtonShape = RoundedCornerShape(percent = 50)
 
 // Persian letters: the Regular file the user supplied (res/font/vazir_text.ttf).
 // To switch back to the older file, change R.font.vazir_text to R.font.vazir_regular.
@@ -205,6 +208,38 @@ private fun Text(
 // Every piece of text uses this one size. It is the largest size at which a row of
 // five scores still fits the screen width (a row is about 17.8 em wide in Vazir Bold).
 private val LocalTextSize = compositionLocalOf { 19f }
+
+// Text-size levels chosen in the settings: 0 = small, 1 = medium, 2 = large.
+// "Large" is the original size, so it multiplies by 1.
+private fun sizeFactor(level: Int): Float = when (level) { 0 -> 0.8f; 1 -> 0.9f; else -> 1f }
+
+// Level of the small windows (dialogs). They are separate windows, so every dialog
+// reads it from here and shrinks its own text with it.
+private val LocalDialogLevel = compositionLocalOf { 2 }
+
+// Same as AlertDialog, but everything inside it is drawn at the chosen dialog text size.
+@Composable
+private fun AppDialog(
+    onDismissRequest: () -> Unit,
+    confirmButton: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    dismissButton: (@Composable () -> Unit)? = null,
+    title: (@Composable () -> Unit)? = null,
+    text: (@Composable () -> Unit)? = null,
+    properties: DialogProperties = DialogProperties()
+) {
+    val factor = sizeFactor(LocalDialogLevel.current)
+    val base = LocalTextSize.current
+    AlertDialog(
+        onDismissRequest = onDismissRequest,
+        confirmButton = { CompositionLocalProvider(LocalTextSize provides base * factor) { confirmButton() } },
+        modifier = modifier,
+        dismissButton = dismissButton?.let { d -> { CompositionLocalProvider(LocalTextSize provides base * factor) { d() } } },
+        title = title?.let { t -> { CompositionLocalProvider(LocalTextSize provides base * factor) { t() } } },
+        text = text?.let { t -> { CompositionLocalProvider(LocalTextSize provides base * factor) { t() } } },
+        properties = properties
+    )
+}
 
 // ---------- numbers ----------
 // Scores are stored in hundredths (Int): 1.25 -> 125. No floating-point drift.
@@ -543,7 +578,13 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setContent {
             val dark = true
-            val textSize = ((LocalConfiguration.current.screenWidthDp - 16f) / 17.8f).coerceIn(12f, 30f)
+            // the largest size at which a row of scores fits the screen
+            val fullSize = ((LocalConfiguration.current.screenWidthDp - 16f) / 17.8f).coerceIn(12f, 30f)
+            val settings = remember { getSharedPreferences("barom_plus", Context.MODE_PRIVATE) }
+            // text-size levels (0 small, 1 medium, 2 large); changing them redraws everything at once
+            var mainLevel by remember { mutableIntStateOf(settings.getInt("text_main", 2).coerceIn(0, 2)) }
+            var dialogLevel by remember { mutableIntStateOf(settings.getInt("text_dialog", 2).coerceIn(0, 2)) }
+            val textSize = fullSize * sizeFactor(mainLevel)
             MaterialTheme(
                 colorScheme = if (dark) darkColorScheme(
                     primary = AccentSoft,
@@ -566,13 +607,20 @@ class MainActivity : ComponentActivity() {
             ) {
                 CompositionLocalProvider(
                     LocalLayoutDirection provides LayoutDirection.Rtl,
-                    LocalTextSize provides textSize
+                    LocalTextSize provides textSize,
+                    LocalDialogLevel provides dialogLevel
                 ) {
                     Surface(
                         modifier = Modifier.fillMaxSize(),
                         color = PageBlack
                     ) {
-                        GradeSumScreen(dark)
+                        GradeSumScreen(
+                            dark,
+                            mainLevel = mainLevel,
+                            dialogLevel = dialogLevel,
+                            onMainLevel = { mainLevel = it; settings.edit().putInt("text_main", it).apply() },
+                            onDialogLevel = { dialogLevel = it; settings.edit().putInt("text_dialog", it).apply() }
+                        )
                     }
                 }
             }
@@ -581,7 +629,13 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun GradeSumScreen(dark: Boolean) {
+private fun GradeSumScreen(
+    dark: Boolean,
+    mainLevel: Int,
+    dialogLevel: Int,
+    onMainLevel: (Int) -> Unit,
+    onDialogLevel: (Int) -> Unit
+) {
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     val buzzer = remember { Buzzer(context) }
@@ -800,8 +854,9 @@ private fun GradeSumScreen(dark: Boolean) {
                         modifier = Modifier
                             .width(keyW)
                             .fillMaxHeight()
-                            .clip(RoundedCornerShape(ButtonRadius))
+                            .clip(ButtonShape)
                             .background(ButtonFill)
+                                .border(1.dp, ButtonBorder, ButtonShape)
                             .padding(horizontal = 4.dp, vertical = 8.dp),
                         contentAlignment = Alignment.Center
                     ) {
@@ -983,13 +1038,14 @@ private fun GradeSumScreen(dark: Boolean) {
                     for (c in 0 until 4) {
                         val n = r * 4 + (3 - c)
                         val v = keys[n]
-                        val shape = RoundedCornerShape(ButtonRadius)
+                        val shape = ButtonShape
                         Box(
                             modifier = Modifier
                                 .weight(1f)
                                 .aspectRatio(1f / 0.62f)
                                 .clip(shape)
                                 .background(ButtonFill)
+                                .border(1.dp, ButtonBorder, ButtonShape)
                                 .tapOrLong(
                                     onClick = {
                                         buzzer.tap()
@@ -1022,12 +1078,13 @@ private fun GradeSumScreen(dark: Boolean) {
                 .padding(horizontal = 10.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            val shape = RoundedCornerShape(ButtonRadius)
+            val shape = ButtonShape
             Box(
                 modifier = Modifier
                     .weight(1f)
                     .clip(shape)
                     .background(ButtonFill)
+                                .border(1.dp, ButtonBorder, ButtonShape)
                     .clickableNoRipple { clearAll() }
                     .padding(vertical = 14.dp),
                 contentAlignment = Alignment.Center
@@ -1043,6 +1100,7 @@ private fun GradeSumScreen(dark: Boolean) {
                     .weight(1f)
                     .clip(shape)
                     .background(ButtonFill)
+                                .border(1.dp, ButtonBorder, ButtonShape)
                     .clickableNoRipple {
                         buzzer.tap()
                         update { it.copy(entries = it.entries.dropLast(1)) }
@@ -1191,7 +1249,7 @@ private fun GradeSumScreen(dark: Boolean) {
 
     if (showSettings) {
         val body = TextStyle(fontFamily = AppFont, fontSize = LocalTextSize.current.sp, fontWeight = FontWeight.Bold)
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { showSettings = false },
             title = { Text("تنظیمات", style = body) },
             text = {
@@ -1214,6 +1272,38 @@ private fun GradeSumScreen(dark: Boolean) {
                             }
                         }
                     }
+                    Text("اندازه\u0654 متن صفحه\u0654 اصلی", style = body, modifier = Modifier.padding(top = 20.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        listOf("کوچک", "متوسط", "بزرگ").forEachIndexed { i, label ->
+                            PillButton(
+                                text = label,
+                                modifier = Modifier.weight(1f),
+                                outline = if (mainLevel == i) AccentPink else null
+                            ) {
+                                onMainLevel(i)
+                                buzzer.tap()
+                            }
+                        }
+                    }
+                    Text("اندازه\u0654 متن پنجره‌های کوچک", style = body, modifier = Modifier.padding(top = 20.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        listOf("کوچک", "متوسط", "بزرگ").forEachIndexed { i, label ->
+                            PillButton(
+                                text = label,
+                                modifier = Modifier.weight(1f),
+                                outline = if (dialogLevel == i) AccentPink else null
+                            ) {
+                                onDialogLevel(i)
+                                buzzer.tap()
+                            }
+                        }
+                    }
                 }
             },
             confirmButton = {
@@ -1225,7 +1315,7 @@ private fun GradeSumScreen(dark: Boolean) {
     }
 
     if (showHelp) {
-        AlertDialog(
+        AppDialog(
             onDismissRequest = { showHelp = false },
             title = { Text("راهنمای کار با اپ", style = TextStyle(fontFamily = AppFont, fontSize = LocalTextSize.current.sp, fontWeight = FontWeight.Bold)) },
             text = {
@@ -1247,7 +1337,7 @@ private fun GradeSumScreen(dark: Boolean) {
     deleteIdx?.let { i ->
         if (i in sheets.indices) {
             val body = TextStyle(fontFamily = AppFont, fontSize = LocalTextSize.current.sp, fontWeight = FontWeight.Bold)
-            AlertDialog(
+            AppDialog(
                 onDismissRequest = { deleteIdx = null; showSheets = true },
                 title = { Text("حذف برگه\u0654", style = body) },
                 text = { Text("«${sheets[i].name}» با همه‌ی نمره‌هاش حذف بشه؟", style = body) },
@@ -1332,7 +1422,7 @@ private fun AppMenuButton(width: androidx.compose.ui.unit.Dp, onHelp: () -> Unit
             ""
         }
     }
-    val shape = RoundedCornerShape(ButtonRadius)
+    val shape = ButtonShape
     val itemStyle = TextStyle(fontFamily = AppFont, fontSize = (LocalTextSize.current * 0.85f).sp, fontWeight = FontWeight.Medium)
     Box(modifier = Modifier.fillMaxHeight().width(width)) {
         Box(
@@ -1340,6 +1430,7 @@ private fun AppMenuButton(width: androidx.compose.ui.unit.Dp, onHelp: () -> Unit
                 .fillMaxSize()
                 .clip(shape)
                 .background(ButtonFill)
+                                .border(1.dp, ButtonBorder, ButtonShape)
                 .clickableNoRipple { open = true }
                 .padding(horizontal = 10.dp, vertical = 8.dp),
             contentAlignment = Alignment.Center
@@ -1443,12 +1534,12 @@ private fun PillButton(
     outline: Color? = null,
     onClick: () -> Unit
 ) {
-    val shape = RoundedCornerShape(ButtonRadius)
+    val shape = ButtonShape
     Box(
         modifier = modifier
             .clip(shape)
             .background(background)
-            .then(if (outline != null) Modifier.border(1.5.dp, outline, shape) else Modifier)
+            .then(if (outline != null) Modifier.border(1.5.dp, outline, shape) else Modifier.border(1.dp, ButtonBorder, shape))
             .clickableNoRipple(onClick)
             .padding(horizontal = 12.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center
@@ -1471,7 +1562,7 @@ private fun ScoreChips(
     onLongPressScore: (Int) -> Unit
 ) {
     val fontSize = LocalTextSize.current
-    val shape = RoundedCornerShape(ButtonRadius)
+    val shape = ButtonShape
     FlowRow(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -1604,7 +1695,7 @@ private fun NameDialog(
         }
     }
 
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         title = { Text(title, style = body) },
         text = {
@@ -1760,7 +1851,7 @@ private fun JalaliDateDialog(initial: String, onDismiss: () -> Unit, onConfirm: 
         }
     }
 
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         title = { Text("تاریخ آزمون", style = body) },
         text = {
@@ -1813,7 +1904,7 @@ private fun SheetsDialog(
     val body = TextStyle(fontFamily = AppFont, fontSize = LocalTextSize.current.sp, fontWeight = FontWeight.Bold)
     val small = body
 
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         title = { Text("برگه‌ها", style = body) },
         text = {
@@ -1858,7 +1949,7 @@ private fun KeyDialog(
     var error by remember { mutableStateOf(false) }
     val body = TextStyle(fontFamily = AppFont, fontSize = LocalTextSize.current.sp, fontWeight = FontWeight.Bold)
 
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         title = { Text("مقدار دکمه", style = body) },
         text = {
@@ -1937,7 +2028,7 @@ private fun MemoryDialog(
         return if (dt.isNotEmpty()) "(" + dt.toFa() + ")" else ""
     }
 
-    AlertDialog(
+    AppDialog(
         modifier = Modifier.fillMaxWidth(0.94f),
         properties = DialogProperties(usePlatformDefaultWidth = false),
         onDismissRequest = onDismiss,
@@ -2095,7 +2186,7 @@ private fun ScoreDialog(initial: Int, onDismiss: () -> Unit, onConfirm: (Int) ->
     var error by remember { mutableStateOf(false) }
     val body = TextStyle(fontFamily = AppFont, fontSize = LocalTextSize.current.sp, fontWeight = FontWeight.Bold)
 
-    AlertDialog(
+    AppDialog(
         onDismissRequest = onDismiss,
         title = { Text("ویرایش نمره", style = body) },
         text = {
