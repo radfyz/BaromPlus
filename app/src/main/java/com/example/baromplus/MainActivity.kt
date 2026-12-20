@@ -289,6 +289,14 @@ private data class Sheet(val name: String, val entries: List<Int>, val maxQ: Int
 // One saved paper: its total, tagged with the class and exam that were set at the time.
 private data class Mem(val school: String, val cls: String, val exam: String, val score: Int)
 
+// What a memory delete removed: the papers with their old positions, plus the exam's date if the whole exam went.
+private data class MemUndo(
+    val items: List<Pair<Int, Mem>>,
+    val examKey: Triple<String, String, String>?,
+    val date: String?,
+    val label: String
+)
+
 private fun groupLabel(g: Pair<String, String>): String =
     listOf(g.first, g.second).filter { it.isNotBlank() }.joinToString(" – ").ifEmpty { "بدون نام" }
 
@@ -665,6 +673,8 @@ private fun GradeSumScreen(
     }
     var editField by remember { mutableStateOf<Int?>(null) } // 0 school, 1 class, 2 exam
     var showMemory by remember { mutableStateOf(false) }
+    // last thing deleted from the memory, kept for a few seconds so it can be restored
+    var memUndo by remember { mutableStateOf<MemUndo?>(null) }
     // true when opened from "show memory": only the score list, no average and no chart
     var memListOnly by remember { mutableStateOf(false) }
     // names added from the edit dialogs, so they can be picked again later
@@ -697,6 +707,12 @@ private fun GradeSumScreen(
         if (cleared != null) {
             delay(6000)
             cleared = null
+        }
+    }
+    LaunchedEffect(memUndo) {
+        if (memUndo != null) {
+            delay(6000)
+            memUndo = null
         }
     }
 
@@ -942,6 +958,40 @@ private fun GradeSumScreen(
                     buzzer.tap()
                     update { it.copy(entries = restore + it.entries) }
                     cleared = null
+                }) {
+                    Text(
+                        text = "بازگردانی",
+                        color = AccentSoft,
+                        style = TextStyle(fontFamily = AppFont, fontSize = LocalTextSize.current.sp, fontWeight = FontWeight.Bold)
+                    )
+                }
+            }
+        }
+
+        // Restore bar for something deleted from the memory (fades after a few seconds)
+        memUndo?.let { u ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Color(0xFF262626))
+                    .padding(start = 14.dp, end = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = u.label,
+                    color = Color.White,
+                    style = TextStyle(fontFamily = AppFont, fontSize = LocalTextSize.current.sp, fontWeight = FontWeight.Bold)
+                )
+                TextButton(onClick = {
+                    buzzer.tap()
+                    // put the papers back in their old places, lowest position first
+                    u.items.sortedBy { it.first }.forEach { (i, m) -> memory.add(i.coerceAtMost(memory.size), m) }
+                    u.examKey?.let { k ->
+                        if (k !in exams) exams.add(k)
+                        if (!u.date.isNullOrEmpty()) examDates[k] = u.date
+                    }
+                    memUndo = null
                 }) {
                     Text(
                         text = "بازگردانی",
@@ -1203,16 +1253,26 @@ private fun GradeSumScreen(
             onDelete = { idx ->
                 val m = memory.getOrNull(idx)
                 if (m != null) {
+                    val key = Triple(m.school, m.cls, m.exam)
+                    val date = examDates[key]
                     memory.removeAt(idx)
                     // the last paper of an exam was deleted: the exam is gone too
-                    if (memory.none { it.school == m.school && it.cls == m.cls && it.exam == m.exam }) {
+                    val gone = memory.none { it.school == m.school && it.cls == m.cls && it.exam == m.exam }
+                    if (gone) {
                         forgetExam(m.school, m.cls, m.exam)
                     }
+                    memUndo = MemUndo(listOf(idx to m), if (gone) key else null, if (gone) date else null, "برگه پاک شد")
                 }
             },
             onDeleteGroup = { k ->
+                val key = Triple(school, k.first, k.second)
+                val date = examDates[key]
+                val removed = memory.withIndex()
+                    .filter { it.value.school == school && it.value.cls == k.first && it.value.exam == k.second }
+                    .map { it.index to it.value }
                 memory.removeAll { it.school == school && it.cls == k.first && it.exam == k.second }
                 forgetExam(school, k.first, k.second)
+                memUndo = MemUndo(removed, key, date, "کل آزمون پاک شد")
             },
             onDismiss = { showMemory = false }
         )
