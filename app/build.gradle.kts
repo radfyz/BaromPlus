@@ -3,16 +3,24 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+// The built APK is named BaromPlus-debug.apk (instead of app-debug.apk)
+base.archivesName.set("BaromPlus")
+
 android {
-    namespace = "com.example.baremplus"
+    namespace = "com.example.baromplus"
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "com.example.baremplus"
+        applicationId = "com.example.baromplus"
         minSdk = 24
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0"
+        // Semantic Versioning: MAJOR.MINOR.PATCH
+        //   MAJOR: changes that break compatibility (e.g. saved data can no longer be read)
+        //   MINOR: new features that keep everything working as before
+        //   PATCH: bug fixes only
+        // versionCode must always go up; it is MAJOR*10000 + MINOR*100 + PATCH (1.3.0 -> 10300).
+        versionCode = 10300
+        versionName = "1.3.0"
     }
 
     buildTypes {
